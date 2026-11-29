@@ -10,9 +10,11 @@ export default function Definicoes() {
   const [pg, setPg] = useState<Pagamento>({ mbway: '', iban: '', titular: 'Star Tech' });
   const [topic, setTopic] = useState('');
   const [msg, setMsg] = useState('');
+  const [sync, setSync] = useState('');
   useEffect(() => {
     if (!session) return;
     getPagamento().then(setPg);
+    supabase.from('settings').select('value').eq('key', 'ultima_sync').maybeSingle().then(r => setSync((r.data?.value as string) ?? ''));
     supabase.from('settings').select('value').eq('key', 'ntfy_topic').maybeSingle().then(r => setTopic((r.data?.value as string) ?? ''));
   }, [session]);
 
@@ -31,7 +33,8 @@ export default function Definicoes() {
   if (!session) return <Login />;
   return (
     <>
-      <header><p className="text-xs uppercase tracking-widest text-amber-400">Star Tech</p><h1 className="text-2xl font-bold">Definições</h1></header>
+      <header><p className="text-xs uppercase tracking-widest text-amber-400">Star Tech</p><h1 className="text-2xl font-bold">Definições</h1>
+        <p className="text-xs text-slate-500">Preços e pesos sincronizados do Catálogo (Excel): {sync ? new Date(sync).toLocaleString('pt-PT') : 'ainda não'}</p></header>
       <div className="card mt-4 space-y-2">
         <h2 className="font-semibold">Pagamento</h2>
         <p className="text-xs text-slate-400">Aparece ao cliente logo depois de fazer o pedido no site, e nas mensagens de WhatsApp.</p>

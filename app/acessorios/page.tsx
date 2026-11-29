@@ -48,13 +48,15 @@ export default function Acessorios() {
   const shown = acc.filter(a => a.name.toLowerCase().includes(s)).filter(a =>
     f === 'todos' ? true : f === 'bolsas' ? a.key.includes('bolsa') : f === 'zero' ? total(a.key) === 0 : !a.key.endsWith('|bolsa-incluida'));
   const units = acc.filter(a => !a.key.endsWith('|bolsa-incluida')).reduce((t, a) => t + total(a.key), 0);
+  const value = acc.reduce((t, a) => t + (a.price ? Number(a.price) * total(a.key) : 0), 0);
 
   return (
     <>
       <header>
         <p className="text-xs uppercase tracking-widest text-amber-400">Star Tech</p>
         <h1 className="text-2xl font-bold">Acessórios</h1>
-        <p className="text-sm text-slate-400">{units} unidades à venda · o site só mostra se há ou não há (nunca quantidades)</p>
+        <p className="text-sm text-slate-400">{units} unidades à venda · {eur(value)} em stock · o site só mostra se há ou não há (nunca quantidades)</p>
+        <p className="text-xs text-slate-500">Preços e pesos vêm do Catálogo (Excel) todas as noites. O stock é só aqui.</p>
       </header>
       <input className="input mt-3" placeholder="Pesquisar…" value={q} onChange={e => setQ(e.target.value)} />
       <div className="mt-3 flex gap-2 overflow-x-auto pb-1">

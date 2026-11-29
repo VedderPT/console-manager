@@ -6,6 +6,7 @@ import { SITE } from '@/lib/orders';
 import Login from '../Login';
 
 const L = [
+  ['/estatisticas/', '📈', 'Estatísticas', 'Faturação por mês, mais vendidas, clientes'],
   ['/fones/', '♪', 'Fones', 'Stock de auriculares e fones'],
   ['/anuncios/', '✎', 'Anúncios', 'OLX, Vinted, Marketplace…'],
   ['/importar/', '⇪', 'Importar', 'Atualizar modelos e preços a partir do Excel'],
