@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/useSession';
 
-const items = [['/', 'Stock', '▦'], ['/fones/', 'Fones', '♪'], ['/anuncios/', 'Anúncios', '✎'], ['/pedidos/', 'Pedidos', '✉'], ['/importar/', 'Importar', '⇪']] as const;
+const items = [['/', 'Início', '▦'], ['/pedidos/', 'Pedidos', '✉'], ['/acessorios/', 'Acessórios', '🎒'], ['/anuncios/', 'Anúncios', '✎'], ['/mais/', 'Mais', '☰']] as const;
 
 export default function Nav() {
   const { session } = useSession();
@@ -22,8 +22,8 @@ export default function Nav() {
         {items.map(([href, label, icon]) => {
           const on = href === '/' ? path === '/' : path.startsWith(href.slice(0, -1));
           return (
-            <Link key={href} href={href} className={`flex flex-1 flex-col items-center py-2 text-xs ${on ? 'text-sky-400' : 'text-slate-400'}`}>
-              <span className="relative text-lg leading-none">{icon}{href === '/pedidos/' && novos > 0 && <span className="absolute -right-3 -top-1 rounded-full bg-sky-500 px-1 text-[10px] font-bold text-slate-950">{novos}</span>}</span>{label}
+            <Link key={href} href={href} className={`flex flex-1 flex-col items-center py-2 text-xs ${on ? 'text-amber-400' : 'text-slate-400'}`}>
+              <span className="relative text-lg leading-none">{icon}{href === '/pedidos/' && novos > 0 && <span className="absolute -right-3 -top-1 rounded-full bg-amber-500 px-1 text-[10px] font-bold text-slate-950">{novos}</span>}</span>{label}
             </Link>);
         })}
       </div>

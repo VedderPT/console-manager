@@ -88,7 +88,7 @@ export function PhotoPicker({ modelId }: { modelId: string }) {
     <div className="space-y-2">
       <div className="flex items-center justify-between text-sm text-slate-300">
         <span>Fotos ({chosen.length}/{photos.length})</span>
-        <button className="text-sky-400" onClick={() => setSel(chosen.length === photos.length ? new Set() : new Set(photos.map(p => p.path)))}>
+        <button className="text-amber-400" onClick={() => setSel(chosen.length === photos.length ? new Set() : new Set(photos.map(p => p.path)))}>
           {chosen.length === photos.length ? 'Desmarcar todas' : 'Marcar todas'}
         </button>
       </div>
@@ -97,8 +97,8 @@ export function PhotoPicker({ modelId }: { modelId: string }) {
           <li key={p.path}>
             <button className="relative block w-full" onClick={() => toggle(p.path)}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={p.url} alt="" className={`aspect-square w-full rounded-lg object-cover ${sel.has(p.path) ? 'ring-2 ring-sky-400' : 'opacity-40'}`} loading="lazy" />
-              {sel.has(p.path) && <span className="absolute right-1 top-1 rounded-full bg-sky-500 px-1.5 text-xs font-bold text-slate-950">✓</span>}
+              <img src={p.url} alt="" className={`aspect-square w-full rounded-lg object-cover ${sel.has(p.path) ? 'ring-2 ring-amber-400' : 'opacity-40'}`} loading="lazy" />
+              {sel.has(p.path) && <span className="absolute right-1 top-1 rounded-full bg-amber-500 px-1.5 text-xs font-bold text-slate-950">✓</span>}
             </button>
           </li>))}
       </ul>

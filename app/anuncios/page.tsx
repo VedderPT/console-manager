@@ -84,14 +84,14 @@ export default function Anuncios() {
     : l.model_id && (total.get(l.model_id) ?? 0) === 0);
   const listingFor = (mid: string) => mine.find(l => l.model_id === mid);
   const activeModels = models.filter(m => m.active && (total.get(m.id) ?? 0) > 0);
-  const Link2 = ({ url }: { url: string | null }) => url ? <a href={url} target="_blank" rel="noreferrer" className="text-sky-400 underline">abrir anúncio</a> : <span className="text-slate-500">sem link</span>;
+  const Link2 = ({ url }: { url: string | null }) => url ? <a href={url} target="_blank" rel="noreferrer" className="text-amber-400 underline">abrir anúncio</a> : <span className="text-slate-500">sem link</span>;
 
   return (
     <>
-      <header><p className="text-xs uppercase tracking-widest text-sky-400">Star Tech</p><h1 className="text-2xl font-bold">Anúncios</h1></header>
+      <header><p className="text-xs uppercase tracking-widest text-amber-400">Star Tech</p><h1 className="text-2xl font-bold">Anúncios</h1></header>
       <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-        {PLATFORMS.map(([p, l]) => <button key={p} onClick={() => { setPlatform(p); setWa(false); setOpen(null); setMsg(''); }} className={`chip whitespace-nowrap ${!wa && platform === p ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`}>{l}</button>)}
-        <button onClick={() => setWa(true)} className={`chip whitespace-nowrap ${wa ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`}>WhatsApp</button>
+        {PLATFORMS.map(([p, l]) => <button key={p} onClick={() => { setPlatform(p); setWa(false); setOpen(null); setMsg(''); }} className={`chip whitespace-nowrap ${!wa && platform === p ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`}>{l}</button>)}
+        <button onClick={() => setWa(true)} className={`chip whitespace-nowrap ${wa ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`}>WhatsApp</button>
       </div>
       {wa && (
         <section className="card mt-4 space-y-3">
@@ -144,7 +144,7 @@ export default function Anuncios() {
                   <div className="text-sm text-slate-300">Título: <b>{title(platform, m)}</b>{price ? <> · Preço no anúncio: <b>{price} €</b></> : null}</div>
                   <div className="flex gap-2">
                     {([['auto', platform === 'wallapop' ? 'Simples (Wallapop)' : 'Detalhado (OLX/Marketplace)'], ['detalhado', 'Detalhado'], ['simples', 'Simples']] as const).map(([v, l]) => (
-                      <button key={v} onClick={() => setVariant(v)} className={`chip ${variant === v ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`}>{l}</button>))}
+                      <button key={v} onClick={() => setVariant(v)} className={`chip ${variant === v ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`}>{l}</button>))}
                   </div>
                   <pre className="whitespace-pre-wrap rounded-xl bg-slate-950 p-3 text-sm text-slate-200">{text}</pre>
                   <div className="flex flex-wrap gap-2">

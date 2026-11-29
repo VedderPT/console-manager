@@ -102,7 +102,7 @@ function ModelDetail() {
 
   return (
     <>
-      <Link href="/" className="text-sm text-sky-400">← Voltar</Link>
+      <Link href="/" className="text-sm text-amber-400">← Voltar</Link>
       <div className="card mt-2 overflow-hidden !p-0">
         <div className="relative">
           <ModelImage path={info.image_path} name={info.name} system={info.system} className="aspect-[16/10]" />

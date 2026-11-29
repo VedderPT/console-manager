@@ -15,6 +15,7 @@ export default function Home() {
   const [filter, setFilter] = useState<'todos' | 'linux' | 'android' | 'sem'>('todos');
   const [q, setQ] = useState('');
   const [error, setError] = useState('');
+  const [ord, setOrd] = useState({ novos: 0, curso: 0, mes: 0, n: 0 });
 
   const load = useCallback(async () => {
     const [m, s, v] = await Promise.all([
@@ -25,6 +26,12 @@ export default function Home() {
     const err = m.error || s.error || v.error;
     if (err) { setError(err.message); return; }
     setModels(m.data as Model[]); setStock(s.data as ColorStock[]); setVersions(v.data as Version[]);
+    const ini = new Date(); ini.setDate(1); ini.setHours(0, 0, 0, 0);
+    const o = await supabase.from('orders').select('status,total,created_at').gte('created_at', new Date(Date.now() - 1000 * 3600 * 24 * 120).toISOString());
+    const L = (o.data ?? []) as { status: string; total: number | null; created_at: string }[];
+    const mes = L.filter(x => new Date(x.created_at) >= ini && !['novo', 'contactado', 'cancelado'].includes(x.status));
+    setOrd({ novos: L.filter(x => x.status === 'novo').length, curso: L.filter(x => ['confirmado', 'pago', 'a_configurar'].includes(x.status)).length,
+      mes: mes.reduce((t, x) => t + Number(x.total ?? 0), 0), n: mes.length });
   }, []);
   useEffect(() => { if (session) load(); }, [session, load]);
 
@@ -58,12 +65,17 @@ export default function Home() {
     <>
       <header className="flex items-end justify-between">
         <div>
-          <p className="text-xs uppercase tracking-widest text-sky-400">Star Tech</p>
-          <h1 className="text-2xl font-bold">Stock</h1>
+          <p className="text-xs uppercase tracking-widest text-amber-400">Star Tech</p>
+          <h1 className="text-2xl font-bold">Início</h1>
         </div>
         <button className="btn-ghost" onClick={() => supabase.auth.signOut()}>Sair</button>
       </header>
-      <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+      <Link href="/pedidos/" className="mt-4 grid grid-cols-3 gap-2 text-center">
+        <div className={`card !p-3 ${ord.novos ? 'border-amber-400/70' : ''}`}><div className="text-2xl font-bold text-amber-300">{ord.novos}</div><div className="text-xs text-slate-400">pedidos novos</div></div>
+        <div className="card !p-3"><div className="text-2xl font-bold">{ord.curso}</div><div className="text-xs text-slate-400">por enviar</div></div>
+        <div className="card !p-3"><div className="text-xl font-bold text-emerald-400">{Math.round(ord.mes)} €</div><div className="text-xs text-slate-400">{ord.n} vendas este mês</div></div>
+      </Link>
+      <div className="mt-2 grid grid-cols-3 gap-2 text-center">
         <div className="card !p-3"><div className="text-2xl font-bold text-emerald-400">{totalUnits}</div><div className="text-xs text-slate-400">consolas</div></div>
         <div className="card !p-3"><div className="text-2xl font-bold">{withStock}</div><div className="text-xs text-slate-400">modelos com stock</div></div>
         <div className="card !p-3"><div className="text-2xl font-bold text-amber-300">{models.length - withStock}</div><div className="text-xs text-slate-400">esgotados</div></div>
@@ -71,7 +83,7 @@ export default function Home() {
       <input className="input mt-4" placeholder="Pesquisar modelo…" value={q} onChange={e => setQ(e.target.value)} />
       <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
         {(['todos', 'linux', 'android', 'sem'] as const).map(f => (
-          <button key={f} onClick={() => setFilter(f)} className={`chip whitespace-nowrap ${filter === f ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`}>
+          <button key={f} onClick={() => setFilter(f)} className={`chip whitespace-nowrap ${filter === f ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`}>
             {f === 'sem' ? 'Sem stock' : f[0].toUpperCase() + f.slice(1)}
           </button>))}
       </div>
@@ -96,10 +108,10 @@ export default function Home() {
                         <span key={c.color_id} title={`${c.color}: ${c.available}`}
                           className={`relative inline-block h-4 w-4 rounded-full ring-1 ring-slate-500 ${Number(c.available) > 0 ? '' : 'opacity-25'}`}
                           style={{ background: isTransparent(c.color) ? `linear-gradient(135deg, ${colorHex(c.color)} 55%, rgba(255,255,255,.35) 55%)` : colorHex(c.color) }}>
-                          {Number(c.available) > 1 && <span className="absolute -right-1.5 -top-1.5 rounded-full bg-sky-500 px-1 text-[9px] font-bold leading-3 text-slate-950">{c.available}</span>}
+                          {Number(c.available) > 1 && <span className="absolute -right-1.5 -top-1.5 rounded-full bg-amber-500 px-1 text-[9px] font-bold leading-3 text-slate-950">{c.available}</span>}
                         </span>))}
                     </div>)}
-                  {p !== undefined && p !== Infinity && <p className="mt-1 text-sm text-sky-300">desde {p} €</p>}
+                  {p !== undefined && p !== Infinity && <p className="mt-1 text-sm text-amber-300">desde {p} €</p>}
                 </div>
               </Link>
             </li>);

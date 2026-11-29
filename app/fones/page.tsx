@@ -62,7 +62,7 @@ export default function Fones() {
   return (
     <>
       <header>
-        <p className="text-xs uppercase tracking-widest text-sky-400">Star Tech</p>
+        <p className="text-xs uppercase tracking-widest text-amber-400">Star Tech</p>
         <h1 className="text-2xl font-bold">Fones</h1>
         <p className="text-sm text-slate-400">{total} em stock · controlo separado das consolas</p>
       </header>
@@ -83,7 +83,7 @@ export default function Fones() {
                 {f.image_url && <button className="text-xs text-red-300" disabled={busy === f.id} onClick={() => removePhoto(f)} aria-label="Remover foto">✕</button>}
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold leading-tight">{f.name}</p>
-                  <p className="text-sm text-sky-300">{String(f.price).replace('.', ',')} €</p>
+                  <p className="text-sm text-amber-300">{String(f.price).replace('.', ',')} €</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <button className="btn-ghost !px-3" disabled={busy === f.id || f.qty === 0} onClick={() => adjust(f, -1)} aria-label="Vendido">−</button>

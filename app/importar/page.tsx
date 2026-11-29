@@ -66,7 +66,7 @@ export default function Importar() {
 
   return (
     <>
-      <Link href="/" className="text-sm text-sky-400">← Voltar</Link>
+      <Link href="/" className="text-sm text-amber-400">← Voltar</Link>
       <h1 className="mt-2 text-xl font-semibold">Importar stock</h1>
       <p className="mt-1 text-sm text-slate-400">Uma linha por modelo, ex.: <code>R36S: Branco (2), Rosa (1)</code>. Em Android com várias versões: <code>Odin 3: Preto (1) [Pro]</code>. Soma ao stock existente.</p>
       <textarea className="input mt-3 h-56 font-mono text-sm" value={text} onChange={e => setText(e.target.value)} />

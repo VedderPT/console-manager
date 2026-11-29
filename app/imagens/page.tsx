@@ -38,7 +38,7 @@ export default function Imagens() {
   if (!session) return <Login />;
   return (
     <>
-      <header><p className="text-xs uppercase tracking-widest text-sky-400">Star Tech</p><h1 className="text-2xl font-bold">Imagens do catálogo</h1></header>
+      <header><p className="text-xs uppercase tracking-widest text-amber-400">Star Tech</p><h1 className="text-2xl font-bold">Imagens do catálogo</h1></header>
       <p className="mt-2 text-sm text-slate-400">Uma linha por modelo: <code>Nome do modelo|link da imagem</code>. A imagem fica como foto por defeito do catálogo WhatsApp.</p>
       <textarea id="imgs" className="input mt-3 h-48 font-mono text-xs" value={text} onChange={e => setText(e.target.value)} />
       <button className="btn mt-3 w-full" disabled={busy || !text.trim()} onClick={run}>{busy ? 'A importar…' : 'Importar'}</button>
