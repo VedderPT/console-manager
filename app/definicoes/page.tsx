@@ -11,17 +11,22 @@ export default function Definicoes() {
   const [topic, setTopic] = useState('');
   const [msg, setMsg] = useState('');
   const [sync, setSync] = useState('');
+  const [opts, setOpts] = useState<{ code: string; price: number; microsd: string | null; kind: string | null }[]>([]);
+  const [op, setOp] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!session) return;
     getPagamento().then(setPg);
     supabase.from('settings').select('value').eq('key', 'ultima_sync').maybeSingle().then(r => setSync((r.data?.value as string) ?? ''));
+    supabase.from('android_options').select('code,price,microsd,kind').order('sort').then(r => { setOpts(r.data ?? []); setOp(Object.fromEntries((r.data ?? []).map(o => [o.code, String(o.price)]))); });
     supabase.from('settings').select('value').eq('key', 'ntfy_topic').maybeSingle().then(r => setTopic((r.data?.value as string) ?? ''));
   }, [session]);
 
   async function save() {
     const a = await supabase.from('settings').upsert({ key: 'pagamento', value: pg, updated_at: new Date().toISOString() });
     const b = topic.trim() ? await supabase.from('settings').upsert({ key: 'ntfy_topic', value: topic.trim(), updated_at: new Date().toISOString() }) : { error: null };
-    setMsg(a.error?.message || b.error?.message || 'Guardado.');
+    let c = '';
+    for (const o of opts) { const n = Number(String(op[o.code] ?? '').replace(',', '.')); if (Number.isFinite(n) && n > 0 && n !== Number(o.price)) { const r = await supabase.from('android_options').update({ price: n }).eq('code', o.code); if (r.error) c = r.error.message; } }
+    setMsg(a.error?.message || b.error?.message || c || 'Guardado.');
   }
   async function test() {
     if (!topic.trim()) return;
@@ -34,7 +39,12 @@ export default function Definicoes() {
   return (
     <>
       <header><p className="text-xs uppercase tracking-widest text-amber-400">Star Tech</p><h1 className="text-2xl font-bold">Definições</h1>
-        <p className="text-xs text-slate-500">Preços e pesos sincronizados do Catálogo (Excel): {sync ? new Date(sync).toLocaleString('pt-PT') : 'ainda não'}</p></header>
+        <p className="text-xs text-slate-500">Preços: editados na app (consolas: em cada modelo; acessórios: em Acessórios; opções Android: aqui). O site lê-os em direto. Última passagem da tarefa noturna: {sync ? new Date(sync).toLocaleString('pt-PT') : 'ainda não'}</p></header>
+      <div className="card mt-4 space-y-2">
+        <h2 className="font-semibold">Opções Android (configuração + microSD)</h2>
+        {opts.map(o => <label key={o.code} className="flex items-center gap-2 text-sm"><span className="w-40 text-slate-300">{o.code} · {o.kind ?? ''} {o.microsd ?? ''}</span>
+          <input className="input" inputMode="decimal" value={op[o.code] ?? ''} onChange={e => setOp({ ...op, [o.code]: e.target.value })} /><span>€</span></label>)}
+      </div>
       <div className="card mt-4 space-y-2">
         <h2 className="font-semibold">Pagamento</h2>
         <p className="text-xs text-slate-400">Aparece ao cliente logo depois de fazer o pedido no site, e nas mensagens de WhatsApp.</p>

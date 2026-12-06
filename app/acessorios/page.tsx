@@ -14,7 +14,7 @@ export default function Acessorios() {
   const [acc, setAcc] = useState<Acc[]>([]);
   const [stock, setStock] = useState<Stock[]>([]);
   const [q, setQ] = useState('');
-  const [f, setF] = useState<'todos' | 'venda' | 'bolsas' | 'zero'>('venda');
+  const [f, setF] = useState<'todos' | 'venda' | 'bolsas' | 'microsd' | 'zero'>('venda');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState('');
 
@@ -41,13 +41,20 @@ export default function Acessorios() {
     await adjust(k, c.trim(), 0);
   }
   async function toggle(a: Acc) { await supabase.from('accessories').update({ active: !a.active }).eq('key', a.key); load(); }
+  async function setPrice(a: Acc) {
+    const v = window.prompt(`Preço de «${a.name}» (€). Vazio = incluída na consola:`, a.price != null ? String(a.price) : ''); if (v === null) return;
+    const n = v.trim() ? Number(v.replace(',', '.')) : null;
+    if (n !== null && (!Number.isFinite(n) || n < 0)) { setMsg('Preço inválido.'); return; }
+    const { error } = await supabase.from('accessories').update({ price: n }).eq('key', a.key);
+    setMsg(error ? error.message : 'Preço guardado — o site mostra-o já.'); load();
+  }
 
   if (loading) return <p className="mt-16 text-center text-slate-400">A carregar…</p>;
   if (!session) return <Login />;
   const s = q.toLowerCase();
   const shown = acc.filter(a => a.name.toLowerCase().includes(s)).filter(a =>
-    f === 'todos' ? true : f === 'bolsas' ? a.key.includes('bolsa') : f === 'zero' ? total(a.key) === 0 : !a.key.endsWith('|bolsa-incluida'));
-  const units = acc.filter(a => !a.key.endsWith('|bolsa-incluida')).reduce((t, a) => t + total(a.key), 0);
+    f === 'todos' ? true : f === 'bolsas' ? a.key.includes('bolsa') : f === 'microsd' ? a.key.startsWith('microsd|') : f === 'zero' ? total(a.key) === 0 : !a.key.endsWith('|bolsa-incluida') && !a.key.startsWith('microsd|'));
+  const units = acc.filter(a => !a.key.endsWith('|bolsa-incluida') && !a.key.startsWith('microsd|')).reduce((t, a) => t + total(a.key), 0);
   const value = acc.reduce((t, a) => t + (a.price ? Number(a.price) * total(a.key) : 0), 0);
 
   return (
@@ -56,11 +63,11 @@ export default function Acessorios() {
         <p className="text-xs uppercase tracking-widest text-amber-400">Star Tech</p>
         <h1 className="text-2xl font-bold">Acessórios</h1>
         <p className="text-sm text-slate-400">{units} unidades à venda · {eur(value)} em stock · o site só mostra se há ou não há (nunca quantidades)</p>
-        <p className="text-xs text-slate-500">Preços e pesos vêm do Catálogo (Excel) todas as noites. O stock é só aqui.</p>
+        <p className="text-xs text-slate-500">Stock e preços editam-se aqui; o site atualiza logo. Os microSD não aparecem no site: saem do stock com cada consola vendida.</p>
       </header>
       <input className="input mt-3" placeholder="Pesquisar…" value={q} onChange={e => setQ(e.target.value)} />
       <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-        {([['venda', 'À venda'], ['bolsas', 'Bolsas'], ['zero', 'Esgotados'], ['todos', 'Todos']] as const).map(([id, l]) => (
+        {([['venda', 'À venda'], ['bolsas', 'Bolsas'], ['microsd', 'MicroSD'], ['zero', 'Esgotados'], ['todos', 'Todos']] as const).map(([id, l]) => (
           <button key={id} onClick={() => setF(id)} className={`chip whitespace-nowrap ${f === id ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-200'}`}>{l}</button>))}
       </div>
       {msg && <p className="mt-3 text-sm text-amber-200">{msg}</p>}
@@ -88,7 +95,8 @@ export default function Acessorios() {
               </div>
               <div className="mt-2 flex gap-3 text-xs">
                 <button className="text-amber-300" onClick={() => addColor(a.key)}>+ cor</button>
-                <button className="text-slate-400" onClick={() => toggle(a)}>{a.active ? 'Esconder do site' : 'Mostrar no site'}</button>
+                <button className="text-amber-300" onClick={() => setPrice(a)}>€ preço</button>
+                {!a.key.startsWith('microsd|') && <button className="text-slate-400" onClick={() => toggle(a)}>{a.active ? 'Esconder do site' : 'Mostrar no site'}</button>}
               </div>
             </li>);
         })}

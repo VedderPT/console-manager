@@ -10,7 +10,7 @@ import { Gallery } from '../Gallery';
 
 type Color = { id: string; name: string; note: string | null };
 type Unit = { id: string; color_id: string; version_id: string | null };
-type Info = { name: string; brand: string; system: 'linux' | 'android'; image_path: string | null; games_url: string | null; games_extra: number | null; restock_eta: string | null };
+type Info = { name: string; brand: string; system: 'linux' | 'android'; image_path: string | null; games_url: string | null; games_extra: number | null; restock_eta: string | null; bag_price: number | null };
 const CHANNELS = [['olx', 'OLX'], ['wallapop', 'Wallapop'], ['vinted', 'Vinted'], ['marketplace', 'Marketplace'], ['whatsapp', 'WhatsApp']] as const;
 
 function ModelDetail() {
@@ -28,19 +28,22 @@ function ModelDetail() {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [prices, setPrices] = useState<Record<string, string>>({});
+  const [bag, setBag] = useState('');
 
   const multiVersion = info?.system === 'android' && versions.length > 1;
 
   const load = useCallback(async () => {
     if (!id) return;
     const [m, c, v, u] = await Promise.all([
-      supabase.from('models').select('name,brand,system,image_path,games_url,games_extra,restock_eta').eq('id', id).single(),
+      supabase.from('models').select('name,brand,system,image_path,games_url,games_extra,restock_eta,bag_price').eq('id', id).single(),
       supabase.from('colors').select('id,name,note').eq('model_id', id).order('name'),
       supabase.from('model_versions').select('*').eq('model_id', id).order('sort'),
       supabase.from('units').select('id,color_id,version_id').eq('model_id', id).eq('status', 'available'),
     ]);
     setLoadError(m.error?.message ?? '');
-    if (m.data) { setInfo(m.data as Info); setGamesUrl(m.data.games_url ?? ''); setExtra(m.data.games_extra?.toString() ?? ''); setRestock(m.data.restock_eta ?? ''); }
+    if (m.data) { setInfo(m.data as Info); setGamesUrl(m.data.games_url ?? ''); setExtra(m.data.games_extra?.toString() ?? ''); setRestock(m.data.restock_eta ?? ''); setBag(m.data.bag_price != null ? String(m.data.bag_price) : ''); }
+    setPrices(Object.fromEntries((v.data ?? []).map(x => [x.id, String(x.price)])));
     setColors((c.data ?? []) as Color[]); setVersions((v.data ?? []) as Version[]); setUnits((u.data ?? []) as Unit[]);
     setVersion(prev => prev || v.data?.[0]?.id || '');
   }, [id]);
@@ -92,6 +95,22 @@ function ModelDetail() {
     setBusy(true);
     const { error } = await supabase.from('models').update({ games_url: gamesUrl.trim() || null, restock_eta: restock.trim() || null }).eq('id', id);
     setMsg(error ? error.message : 'Dados do anúncio guardados.'); setBusy(false);
+  }
+
+  /** Preços: a app é a base; o site lê-os em direto. */
+  async function savePrices() {
+    setBusy(true); setMsg('');
+    const errs: string[] = [];
+    for (const v of versions) {
+      const n = Number(String(prices[v.id] ?? '').replace(',', '.'));
+      if (!Number.isFinite(n) || n <= 0) { errs.push(`${v.label}: preço inválido`); continue; }
+      if (n !== Number(v.price)) { const { error } = await supabase.from('model_versions').update({ price: n }).eq('id', v.id); if (error) errs.push(error.message); }
+    }
+    if (info?.system === 'android') {
+      const b = bag.trim() ? Number(bag.replace(',', '.')) : null;
+      const { error } = await supabase.from('models').update({ bag_price: b }).eq('id', id); if (error) errs.push(error.message);
+    }
+    setMsg(errs.length ? errs.join(' · ') : 'Preços guardados — o site mostra-os já.'); await load(); setBusy(false);
   }
 
   if (loading) return <p className="mt-16 text-center text-slate-400">A carregar…</p>;
@@ -157,6 +176,19 @@ function ModelDetail() {
       </ul>
 
       <Gallery modelId={id} />
+
+      <details className="card mt-4">
+        <summary className="cursor-pointer font-medium">Preços</summary>
+        <div className="mt-3 space-y-2">
+          <p className="text-xs text-slate-500">Os preços são editados aqui (em qualquer PC ou telemóvel) e o site atualiza logo.{info.system === 'linux' ? ' Preço com microSD, jogos, bolsa e película.' : ' Preço só da consola.'}</p>
+          {versions.map(v => (
+            <label key={v.id} className="flex items-center gap-2 text-sm"><span className="w-28 text-slate-300">{v.label}</span>
+              <input className="input" inputMode="decimal" value={prices[v.id] ?? ''} onChange={e => setPrices({ ...prices, [v.id]: e.target.value })} /><span>€</span></label>))}
+          {info.system === 'android' && <label className="flex items-center gap-2 text-sm"><span className="w-28 text-slate-300">Bolsa</span>
+            <input className="input" inputMode="decimal" value={bag} onChange={e => setBag(e.target.value)} placeholder="sem bolsa" /><span>€</span></label>}
+          <button className="btn" disabled={busy} onClick={savePrices}>Guardar preços</button>
+        </div>
+      </details>
 
       <details className="card mt-4">
         <summary className="cursor-pointer font-medium">Dados para os anúncios</summary>

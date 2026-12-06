@@ -3,8 +3,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/useSession';
 import { intlPhone, waLink, eur } from '@/lib/shop';
-import { STATUS, NEXT, SHIP, PAY, DEST, SITE, cttLink, statusOf, itemsOf, getPagamento, matchColor, type Order, type Pagamento } from '@/lib/orders';
+import { STATUS, NEXT, SHIP, PAY, DEST, SITE, STOCK_OUT, cttLink, statusOf, itemsOf, getPagamento, applyStock, orderLink, type Order, type Pagamento } from '@/lib/orders';
 import Login from '../Login';
+import NovaVenda from './NovaVenda';
 
 const TABS = [
   ['novos', 'Novos', (o: Order) => o.status === 'novo'],
@@ -23,6 +24,7 @@ export default function Pedidos() {
   const [pg, setPg] = useState<Pagamento>({ mbway: '', iban: '', titular: 'Star Tech' });
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState('');
+  const [nova, setNova] = useState(false);
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(300);
@@ -47,37 +49,25 @@ export default function Pedidos() {
     const { error } = await supabase.from('orders').update(v).eq('id', o.id);
     setMsg(error ? error.message : ok ?? ''); await load(); setBusy('');
   }
-  const setStatus = (o: Order, s: string) => patch(o, { status: s, ...(s === 'pago' && !o.paid_at ? { paid_at: new Date().toISOString() } : {}), ...(s === 'enviado' && !o.shipped_at ? { shipped_at: new Date().toISOString() } : {}) });
+  /** Muda o estado; ao passar a pago / a configurar / enviado / entregue tira logo o stock (app e site). */
+  async function setStatus(o: Order, s: string) {
+    const now = new Date().toISOString();
+    const paid = STOCK_OUT.includes(s) && !o.paid_at ? { paid_at: now } : {};
+    await patch(o, { status: s, ...paid, ...((s === 'enviado' || s === 'entregue') && !o.shipped_at ? { shipped_at: now } : {}) });
+    if (STOCK_OUT.includes(s) && !o.stock_done) await stockOut({ ...o, status: s });
+  }
+  async function stockOut(o: Order) {
+    setBusy(o.id);
+    const r = await applyStock(o);
+    setMsg((r.ok ? '📦 Stock atualizado na app e no site: ' : '📦 Stock atualizado com avisos: ') + r.log.join(' · '));
+    await load(); setBusy('');
+  }
+  /** Venda presencial: pago e entregue de uma vez (o stock sai logo). */
+  const concluir = (o: Order) => setStatus(o, 'entregue');
   async function remove(o: Order) {
     if (!window.confirm(`Apagar o pedido ${o.ref} de ${o.name}? Não dá para desfazer.`)) return;
     const { error } = await supabase.from('orders').delete().eq('id', o.id);
     if (error) setMsg(error.message); else await load();
-  }
-
-  /** Tira do stock as consolas (unidade da cor certa) e os acessórios do pedido. */
-  async function baixaStock(o: Order) {
-    if (!window.confirm(`Dar baixa do stock dos artigos do pedido ${o.ref}?`)) return;
-    setBusy(o.id); const res: string[] = [];
-    for (const it of itemsOf(o)) {
-      const qty = Math.max(1, Number(it.qty ?? 1));
-      try {
-        if (it.kind === 'consola' && it.site_id) {
-          const { data: m } = await supabase.from('models').select('id').eq('site_id', it.site_id).maybeSingle();
-          if (!m) { res.push(`⚠ ${it.name}: modelo não ligado ao site`); continue; }
-          const { data: cs } = await supabase.from('colors').select('id,name').eq('model_id', m.id);
-          const c = matchColor(it.color, cs ?? []);
-          if (!c) { res.push(`⚠ ${it.name}: cor "${it.color}" não encontrada`); continue; }
-          for (let i = 0; i < qty; i++) { const { error } = await supabase.rpc('sell_unit', { p_color: c.id, p_channel: 'whatsapp', p_version: null }); if (error) throw error; }
-          res.push(`✓ ${it.name} ${c.name}`);
-        } else if (it.kind === 'acessorio' && it.key) {
-          const { error } = await supabase.rpc('accessory_adjust', { p_key: it.key, p_color: it.color ?? '', p_delta: -qty, p_note: `pedido ${o.ref}` });
-          if (error) throw error; res.push(`✓ ${it.name}${it.color ? ' ' + it.color : ''}`);
-        }
-      } catch (e) { res.push(`⚠ ${it.name}: ${(e as Error).message}`); }
-    }
-    const ok = !res.some(r => r.startsWith('⚠'));
-    await supabase.from('orders').update({ stock_done: ok || window.confirm('Houve avisos. Marcar mesmo assim como baixa feita?') }).eq('id', o.id);
-    setMsg(res.join(' · ')); await load(); setBusy('');
   }
 
   function wa(o: Order, kind: 'confirmar' | 'pago' | 'enviado') {
@@ -86,8 +76,10 @@ export default function Pedidos() {
     const pay = [pg.mbway && `MB WAY para ${pg.mbway}`, pg.iban && `transferência para ${pg.iban}${pg.titular ? ' (' + pg.titular + ')' : ''}`].filter(Boolean).join(' ou ');
     const t = {
       confirmar: o.ship_method === 'cobranca'
-        ? `Olá ${first}! Recebemos o teu pedido ${o.ref}: ${its}. Total ${eur(Number(o.total ?? 0))}. Como escolheste envio à cobrança, só os portes (${eur(Number(o.ship_cost ?? 0))}) são pagos já${pay ? ', por ' + pay : ''}; o resto pagas ao receber. Obrigado! Star Tech`
-        : `Olá ${first}! Recebemos o teu pedido ${o.ref}: ${its}. Total ${eur(Number(o.total ?? 0))} (portes incluídos). Para confirmar, podes pagar por ${pay || 'MB WAY ou transferência'}, com a referência ${o.ref}. Obrigado! Star Tech`,
+        ? `Olá ${first}! Recebemos o teu pedido ${o.ref}: ${its}. Total ${eur(Number(o.total ?? 0))}. Como escolheste envio à cobrança, só os portes (${eur(Number(o.ship_cost ?? 0))}) são pagos já${pay ? ', por ' + pay : ''}; o resto pagas ao receber. Confirma aqui: ${orderLink(o)} Obrigado! Star Tech`
+        : o.delivery === 'maos_faro'
+          ? `Olá ${first}! Aqui está o teu pedido ${o.ref}: ${its}. Total ${eur(Number(o.total ?? 0))}. Confirma aqui e vê as formas de pagamento: ${orderLink(o)} Obrigado! Star Tech`
+          : `Olá ${first}! Recebemos o teu pedido ${o.ref}: ${its}. Total ${eur(Number(o.total ?? 0))} (portes incluídos). Confirma aqui e vê as formas de pagamento (${pay || 'MB WAY ou transferência'}, com a referência ${o.ref}): ${orderLink(o)} Obrigado! Star Tech`,
       pago: `Olá ${first}! Pagamento do pedido ${o.ref} recebido, obrigado! Vamos preparar e testar tudo e avisamos quando seguir.`,
       enviado: `Olá ${first}! O teu pedido ${o.ref} já seguiu${o.ship_method ? ' por ' + (SHIP[o.ship_method] ?? o.ship_method).toLowerCase() : ''}.${o.tracking ? ` Código CTT: ${o.tracking} (${cttLink(o.tracking)}).` : ''} Podes acompanhar em ${SITE}/#seguir. Boas jogatanas! Star Tech`,
     }[kind];
@@ -106,7 +98,11 @@ export default function Pedidos() {
         <div><p className="text-xs uppercase tracking-widest text-amber-400">Star Tech</p><h1 className="text-2xl font-bold">Pedidos</h1></div>
         <div className="text-right text-xs text-slate-400">Este mês<br /><b className="text-base text-emerald-400">{eur(Math.round(month.total * 100) / 100)}</b> · {month.n} pedido(s)</div>
       </header>
-      <input className="input mt-3" placeholder="Pesquisar nome, referência, telemóvel…" value={q} onChange={e => setQ(e.target.value)} />
+      <div className="mt-3 flex gap-2">
+        <input className="input" placeholder="Pesquisar nome, referência, telemóvel…" value={q} onChange={e => setQ(e.target.value)} />
+        <button className="btn whitespace-nowrap" onClick={() => setNova(true)}>+ Nova venda</button>
+      </div>
+      {nova && <NovaVenda onClose={() => setNova(false)} onSaved={async (id: string) => { setNova(false); await load(); setTab('todos'); setOpen(id); }} />}
       <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
         {TABS.map(([id, label]) => (
           <button key={id} onClick={() => setTab(id)} className={`chip whitespace-nowrap ${tab === id ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-200'}`}>{label}{counts[id] ? ` · ${counts[id]}` : ''}</button>))}
@@ -123,7 +119,7 @@ export default function Pedidos() {
                 <div className="min-w-0">
                   <p className="font-semibold leading-tight">{o.preorder && <span className="chip mr-1 bg-amber-400 text-slate-950">pré-reserva</span>}{o.name}</p>
                   <p className="truncate text-sm text-slate-300">{its.map(i => i.name).join(' + ')}</p>
-                  <p className="text-xs text-slate-500">{o.ref} · {when} · {o.source === 'site' ? 'site' : 'loja'}</p>
+                  <p className="text-xs text-slate-500">{o.ref} · {when} · {o.source === 'site' ? 'site' : o.source === 'app' ? 'venda na app' : 'loja'}{o.confirmed_at ? ' · ✓ confirmado pelo cliente' : ''}</p>
                 </div>
                 <div className="text-right"><span className={`chip ${st.tone}`}>{st.label}</span>{o.total !== null && <p className="mt-1 font-bold text-amber-300">{eur(Number(o.total))}</p>}</div>
               </button>
@@ -143,20 +139,24 @@ export default function Pedidos() {
                     <button className="btn" onClick={() => wa(o, 'confirmar')}>WhatsApp · confirmar</button>
                     <button className="btn-ghost" onClick={() => wa(o, 'pago')}>· pago</button>
                     <button className="btn-ghost" onClick={() => wa(o, 'enviado')}>· enviado</button>
+                    <button className="btn-ghost" onClick={() => { navigator.clipboard?.writeText(orderLink(o)); setMsg('Link do pedido copiado: ' + orderLink(o)); }}>🔗 Copiar link</button>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <select className="input !w-auto" value={o.status} disabled={busy === o.id} onChange={e => setStatus(o, e.target.value)}>
                       {STATUS.map(s2 => <option key={s2.id} value={s2.id}>{s2.label}</option>)}
                     </select>
                     {NEXT[o.status] && <button className="btn" disabled={busy === o.id} onClick={() => setStatus(o, NEXT[o.status])}>→ {statusOf(NEXT[o.status]).label}</button>}
+                    {!['entregue', 'cancelado'].includes(o.status) && o.delivery === 'maos_faro' && <button className="btn-ghost" disabled={busy === o.id} onClick={() => concluir(o)}>✓ Concluir (pago e entregue)</button>}
                   </div>
                   <TrackBox o={o} save={(t: string) => patch(o, { tracking: t || null }, 'Código CTT guardado.')} />
                   <NotesBox o={o} save={(t: string) => patch(o, { internal_notes: t || null }, 'Nota guardada.')} />
                   <div className="flex flex-wrap items-center gap-2">
                     {o.stock_done ? <span className="chip bg-emerald-900 text-emerald-300">✓ stock atualizado</span>
-                      : <button className="btn-ghost" disabled={busy === o.id} onClick={() => baixaStock(o)}>📦 Dar baixa do stock</button>}
+                      : <button className="btn-ghost" disabled={busy === o.id} onClick={() => window.confirm(`Tirar já do stock os artigos do pedido ${o.ref}?`) && stockOut(o)}>📦 Tirar do stock agora</button>}
                     <button className="ml-auto text-xs text-red-400" onClick={() => remove(o)}>Apagar</button>
                   </div>
+                  {o.stock_log && <details><summary className="cursor-pointer text-xs text-slate-500">Registo do stock{o.stock_log.includes('⚠') ? ' ⚠' : ''}</summary><pre className="mt-1 whitespace-pre-wrap text-xs text-slate-400">{o.stock_log}</pre></details>}
+                  {!o.stock_done && <p className="text-xs text-slate-500">O stock sai sozinho quando o pedido passa a Pago (ou Concluir).</p>}
                 </div>)}
             </li>);
         })}
