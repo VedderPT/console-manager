@@ -7,6 +7,7 @@ export type Order = {
   total: number | null; subtotal: number | null; ship_cost: number | null; ship_method: string | null; dest: string | null; weight_g: number | null;
   preorder: boolean; delivery: string; payment: string | null; address: string | null; notes: string | null; internal_notes: string | null;
   items: Item[] | null; tracking: string | null; paid_at: string | null; shipped_at: string | null; stock_done: boolean; source: string;
+  public_token?: string | null; confirmed_at?: string | null;
 };
 
 export const STATUS: { id: string; label: string; tone: string }[] = [
@@ -24,7 +25,9 @@ export const NEXT: Record<string, string> = { novo: 'confirmado', contactado: 'c
 export const SHIP: Record<string, string> = { maos_faro: 'Em mãos (Faro)', registado: 'Correio registado', expresso: 'Correio expresso', cobranca: 'À cobrança' };
 export const PAY: Record<string, string> = { mbway: 'MB WAY', transferencia: 'Transferência', maos: 'Dinheiro em mãos', cobranca: 'À cobrança' };
 export const DEST: Record<string, string> = { cont: 'Continente', acores: 'Açores', madeira: 'Madeira' };
-export const SITE = 'https://vedderpt.github.io';
+export const SITE = 'https://startechpt.github.io';
+/** Página pública do pedido no site (resumo, pagamento e botão "Confirmar" para o cliente). */
+export const orderLink = (o: { public_token?: string | null }) => (o.public_token ? `${SITE}/#p/${o.public_token}` : '');
 export const cttLink = (code: string) => `https://www.ctt.pt/feapl_2/app/open/objectSearch/objectSearch.jspx?objects=${encodeURIComponent(code)}`;
 
 /** Lista de artigos (pedidos do site têm items; os antigos da /loja têm modelo + extras). */

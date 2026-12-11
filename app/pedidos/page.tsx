@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/useSession';
 import { intlPhone, waLink, eur } from '@/lib/shop';
-import { STATUS, NEXT, SHIP, PAY, DEST, SITE, cttLink, statusOf, itemsOf, getPagamento, matchColor, type Order, type Pagamento } from '@/lib/orders';
+import { STATUS, NEXT, SHIP, PAY, DEST, SITE, orderLink, cttLink, statusOf, itemsOf, getPagamento, matchColor, type Order, type Pagamento } from '@/lib/orders';
 import Login from '../Login';
 
 const TABS = [
@@ -83,13 +83,14 @@ export default function Pedidos() {
   function wa(o: Order, kind: 'confirmar' | 'pago' | 'enviado') {
     const first = o.name.split(' ')[0];
     const its = itemsOf(o).map(i => `${i.qty && i.qty > 1 ? i.qty + '× ' : ''}${i.name}${i.color ? ' ' + i.color : ''}`).join(', ');
+    const link = orderLink(o);
     const pay = [pg.mbway && `MB WAY para ${pg.mbway}`, pg.iban && `transferência para ${pg.iban}${pg.titular ? ' (' + pg.titular + ')' : ''}`].filter(Boolean).join(' ou ');
     const t = {
       confirmar: o.ship_method === 'cobranca'
-        ? `Olá ${first}! Recebemos o teu pedido ${o.ref}: ${its}. Total ${eur(Number(o.total ?? 0))}. Como escolheste envio à cobrança, só os portes (${eur(Number(o.ship_cost ?? 0))}) são pagos já${pay ? ', por ' + pay : ''}; o resto pagas ao receber. Obrigado! Star Tech`
-        : `Olá ${first}! Recebemos o teu pedido ${o.ref}: ${its}. Total ${eur(Number(o.total ?? 0))} (portes incluídos). Para confirmar, podes pagar por ${pay || 'MB WAY ou transferência'}, com a referência ${o.ref}. Obrigado! Star Tech`,
+        ? `Olá ${first}! Recebemos o teu pedido ${o.ref}: ${its}. Total ${eur(Number(o.total ?? 0))}. Como escolheste envio à cobrança, só os portes (${eur(Number(o.ship_cost ?? 0))}) são pagos já${pay ? ', por ' + pay : ''}; o resto pagas ao receber.${link ? ` Podes ver e confirmar o pedido aqui: ${link}` : ''} Obrigado! Star Tech`
+        : `Olá ${first}! Recebemos o teu pedido ${o.ref}: ${its}. Total ${eur(Number(o.total ?? 0))} (portes incluídos). Para confirmar, podes pagar por ${pay || 'MB WAY ou transferência'}, com a referência ${o.ref}.${link ? ` Resumo e dados de pagamento: ${link}` : ''} Obrigado! Star Tech`,
       pago: `Olá ${first}! Pagamento do pedido ${o.ref} recebido, obrigado! Vamos preparar e testar tudo e avisamos quando seguir.`,
-      enviado: `Olá ${first}! O teu pedido ${o.ref} já seguiu${o.ship_method ? ' por ' + (SHIP[o.ship_method] ?? o.ship_method).toLowerCase() : ''}.${o.tracking ? ` Código CTT: ${o.tracking} (${cttLink(o.tracking)}).` : ''} Podes acompanhar em ${SITE}/#seguir. Boas jogatanas! Star Tech`,
+      enviado: `Olá ${first}! O teu pedido ${o.ref} já seguiu${o.ship_method ? ' por ' + (SHIP[o.ship_method] ?? o.ship_method).toLowerCase() : ''}.${o.tracking ? ` Código CTT: ${o.tracking} (${cttLink(o.tracking)}).` : ''} Podes acompanhar em ${orderLink(o) || SITE + '/#seguir'}. Boas jogatanas! Star Tech`,
     }[kind];
     window.open(waLink(t, intlPhone(o.phone)), '_blank');
   }
@@ -137,6 +138,8 @@ export default function Pedidos() {
                     <p><b>{o.name}</b> · <a className="underline" href={`tel:${o.phone}`}>{o.phone}</a>{o.email ? <> · <a className="underline" href={`mailto:${o.email}?subject=${encodeURIComponent('Pedido ' + o.ref + ' · Star Tech')}`}>{o.email}</a></> : null}</p>
                     {o.address && <p className="text-slate-300">📍 {o.address}</p>}
                     <p className="text-slate-300">💳 {PAY[o.payment ?? ''] ?? o.payment ?? '—'}{o.paid_at ? ` · pago a ${new Date(o.paid_at).toLocaleDateString('pt-PT')}` : ''}</p>
+                    {o.confirmed_at && <p className="text-emerald-300">✓ Confirmado pelo cliente no site a {new Date(o.confirmed_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })}</p>}
+                    {orderLink(o) && <p className="text-xs text-slate-400">🔗 <a className="underline" href={orderLink(o)} target="_blank" rel="noreferrer">Página do pedido para o cliente</a></p>}
                     {o.notes && <p className="mt-1 rounded-lg bg-slate-950 p-2 text-slate-300">💬 {o.notes}</p>}
                   </div>
                   <div className="flex flex-wrap gap-2">
