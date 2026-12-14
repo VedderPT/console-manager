@@ -3,12 +3,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/useSession';
 import { intlPhone, waLink, eur } from '@/lib/shop';
-import { STATUS, NEXT, SHIP, PAY, DEST, SITE, orderLink, cttLink, statusOf, itemsOf, getPagamento, matchColor, type Order, type Pagamento } from '@/lib/orders';
+import { STATUS, NEXT, SHIP, PAY, DEST, SITE, orderLink, cttLink, statusOf, itemsOf, getPagamento, getLojaPin, lojaLink, matchColor, type Order, type Pagamento } from '@/lib/orders';
 import Login from '../Login';
 import ShipCopy from './ShipCopy';
 
 const TABS = [
   ['novos', 'Novos', (o: Order) => o.status === 'novo'],
+  ['propostas', 'Propostas', (o: Order) => o.status === 'proposta'],
   ['curso', 'Em curso', (o: Order) => ['contactado', 'confirmado', 'pago', 'a_configurar'].includes(o.status)],
   ['enviados', 'Enviados', (o: Order) => ['enviado', 'entregue'].includes(o.status)],
   ['cancelados', 'Cancelados', (o: Order) => o.status === 'cancelado'],
@@ -24,12 +25,13 @@ export default function Pedidos() {
   const [pg, setPg] = useState<Pagamento>({ mbway: '', iban: '', titular: 'Star Tech' });
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState('');
+  const [pin, setPin] = useState('');
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(300);
     if (error) setMsg(error.message); else setOrders(data as Order[]);
   }, []);
-  useEffect(() => { if (session) { load(); getPagamento().then(setPg); } }, [session, load]);
+  useEffect(() => { if (session) { load(); getPagamento().then(setPg); getLojaPin().then(setPin); } }, [session, load]);
   useEffect(() => {
     if (!session) return;
     const ch = supabase.channel('orders').on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => load()).subscribe();
@@ -39,7 +41,7 @@ export default function Pedidos() {
   const counts = useMemo(() => Object.fromEntries(TABS.map(([id, , f]) => [id, orders.filter(f).length])), [orders]);
   const month = useMemo(() => {
     const d = new Date(); const ini = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
-    const L = orders.filter(o => new Date(o.created_at).getTime() >= ini && !['cancelado', 'novo', 'contactado'].includes(o.status));
+    const L = orders.filter(o => new Date(o.created_at).getTime() >= ini && !['cancelado', 'novo', 'contactado', 'proposta'].includes(o.status));
     return { n: L.length, total: L.reduce((t, o) => t + Number(o.total ?? 0), 0) };
   }, [orders]);
 
@@ -81,8 +83,8 @@ export default function Pedidos() {
     setMsg(res.join(' · ')); await load(); setBusy('');
   }
 
-  function wa(o: Order, kind: 'confirmar' | 'pago' | 'enviado') {
-    const first = o.name.split(' ')[0];
+  function wa(o: Order, kind: 'confirmar' | 'pago' | 'enviado' | 'proposta') {
+    const first = o.name === 'Cliente' ? '' : o.name.split(' ')[0];
     const its = itemsOf(o).map(i => `${i.qty && i.qty > 1 ? i.qty + '× ' : ''}${i.name}${i.color ? ' ' + i.color : ''}`).join(', ');
     const link = orderLink(o);
     const pay = [pg.mbway && `MB WAY para ${pg.mbway}`, pg.iban && `transferência para ${pg.iban}${pg.titular ? ' (' + pg.titular + ')' : ''}`].filter(Boolean).join(' ou ');
@@ -90,10 +92,11 @@ export default function Pedidos() {
       confirmar: o.ship_method === 'cobranca'
         ? `Olá ${first}! Recebemos o teu pedido ${o.ref}: ${its}. Total ${eur(Number(o.total ?? 0))}. Como escolheste envio à cobrança, só os portes (${eur(Number(o.ship_cost ?? 0))}) são pagos já${pay ? ', por ' + pay : ''}; o resto pagas ao receber.${link ? ` Podes ver e confirmar o pedido aqui: ${link}` : ''} Obrigado! Star Tech`
         : `Olá ${first}! Recebemos o teu pedido ${o.ref}: ${its}. Total ${eur(Number(o.total ?? 0))} (portes incluídos). Para confirmar, podes pagar por ${pay || 'MB WAY ou transferência'}, com a referência ${o.ref}.${link ? ` Resumo e dados de pagamento: ${link}` : ''} Obrigado! Star Tech`,
+      proposta: `Olá${first ? ' ' + first : ''}! Preparei a tua proposta ${o.ref} na Star Tech: ${its}. Total ${eur(Number(o.total ?? 0))}${o.ship_cost === null ? ' (sem portes)' : ''}. Vê aqui se está tudo bem — podes mudar o que quiseres, pôr a tua morada — e confirma: ${link} Obrigado! Star Tech`,
       pago: `Olá ${first}! Pagamento do pedido ${o.ref} recebido, obrigado! Vamos preparar e testar tudo e avisamos quando seguir.`,
       enviado: `Olá ${first}! O teu pedido ${o.ref} já seguiu${o.ship_method ? ' por ' + (SHIP[o.ship_method] ?? o.ship_method).toLowerCase() : ''}.${o.tracking ? ` Código CTT: ${o.tracking} (${cttLink(o.tracking)}).` : ''} Podes acompanhar em ${orderLink(o) || SITE + '/#seguir'}. Boas jogatanas! Star Tech`,
     }[kind];
-    window.open(waLink(t, intlPhone(o.phone)), '_blank');
+    window.open(o.phone ? waLink(t, intlPhone(o.phone)) : `https://wa.me/?text=${encodeURIComponent(t)}`, '_blank');
   }
 
   if (loading) return <p className="mt-16 text-center text-slate-400">A carregar…</p>;
@@ -106,6 +109,7 @@ export default function Pedidos() {
     <>
       <header className="flex items-end justify-between">
         <div><p className="text-xs uppercase tracking-widest text-amber-400">Star Tech</p><h1 className="text-2xl font-bold">Pedidos</h1></div>
+        <a className={`btn mr-auto ml-3 self-center ${pin ? '' : 'pointer-events-none opacity-50'}`} href={pin ? lojaLink(pin) : undefined} target="_blank" rel="noreferrer" title={pin ? 'Montar um pedido no site e enviar ao cliente para confirmar' : 'Falta correr a migração 012 no Supabase'}>➕ Nova proposta</a>
         <div className="text-right text-xs text-slate-400">Este mês<br /><b className="text-base text-emerald-400">{eur(Math.round(month.total * 100) / 100)}</b> · {month.n} pedido(s)</div>
       </header>
       <input className="input mt-3" placeholder="Pesquisar nome, referência, telemóvel…" value={q} onChange={e => setQ(e.target.value)} />
@@ -125,7 +129,7 @@ export default function Pedidos() {
                 <div className="min-w-0">
                   <p className="font-semibold leading-tight">{o.preorder && <span className="chip mr-1 bg-amber-400 text-slate-950">pré-reserva</span>}{o.name}</p>
                   <p className="truncate text-sm text-slate-300">{its.map(i => i.name).join(' + ')}</p>
-                  <p className="text-xs text-slate-500">{o.ref} · {when} · {o.source === 'site' ? 'site' : 'loja'}</p>
+                  <p className="text-xs text-slate-500">{o.ref} · {when} · {o.source === 'site' ? 'site' : o.source === 'proposta' ? 'proposta' : 'loja'}</p>
                 </div>
                 <div className="text-right"><span className={`chip ${st.tone}`}>{st.label}</span>{o.total !== null && <p className="mt-1 font-bold text-amber-300">{eur(Number(o.total))}</p>}</div>
               </button>
@@ -144,6 +148,11 @@ export default function Pedidos() {
                     {o.notes && <p className="mt-1 rounded-lg bg-slate-950 p-2 text-slate-300">💬 {o.notes}</p>}
                   </div>
                   <ShipCopy o={o} />
+                  <div className="flex flex-wrap gap-2">
+                    {pin && o.public_token && <a className="btn-ghost" href={lojaLink(pin, o.public_token)} target="_blank" rel="noreferrer">✏️ Alterar no site</a>}
+                    {o.status === 'proposta' && <button className="btn" onClick={() => wa(o, 'proposta')}>WhatsApp · enviar proposta</button>}
+                    {o.status === 'proposta' && orderLink(o) && <button className="btn-ghost" onClick={() => { navigator.clipboard.writeText(orderLink(o)).then(() => setMsg('Link da proposta copiado.')); }}>Copiar link</button>}
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     <button className="btn" onClick={() => wa(o, 'confirmar')}>WhatsApp · confirmar</button>
                     <button className="btn-ghost" onClick={() => wa(o, 'pago')}>· pago</button>

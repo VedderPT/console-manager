@@ -11,6 +11,7 @@ export type Order = {
 };
 
 export const STATUS: { id: string; label: string; tone: string }[] = [
+  { id: 'proposta', label: 'Proposta', tone: 'bg-sky-400 text-slate-950' },
   { id: 'novo', label: 'Novo', tone: 'bg-amber-400 text-slate-950' },
   { id: 'contactado', label: 'Contactado', tone: 'bg-slate-600 text-white' },
   { id: 'confirmado', label: 'Confirmado', tone: 'bg-blue-500 text-white' },
@@ -20,7 +21,7 @@ export const STATUS: { id: string; label: string; tone: string }[] = [
   { id: 'entregue', label: 'Entregue', tone: 'bg-slate-700 text-slate-200' },
   { id: 'cancelado', label: 'Cancelado', tone: 'bg-red-500/80 text-white' },
 ];
-export const statusOf = (id: string) => STATUS.find(s => s.id === id) ?? STATUS[0];
+export const statusOf = (id: string) => STATUS.find(s => s.id === id) ?? STATUS[1];
 export const NEXT: Record<string, string> = { novo: 'confirmado', contactado: 'confirmado', confirmado: 'pago', pago: 'a_configurar', a_configurar: 'enviado', enviado: 'entregue' };
 export const SHIP: Record<string, string> = { maos_faro: 'Em mãos (Faro)', registado: 'Correio registado', expresso: 'Correio expresso', cobranca: 'À cobrança' };
 export const PAY: Record<string, string> = { mbway: 'MB WAY', transferencia: 'Transferência', maos: 'Dinheiro em mãos', cobranca: 'À cobrança' };
@@ -28,6 +29,13 @@ export const DEST: Record<string, string> = { cont: 'Continente', acores: 'Açor
 export const SITE = 'https://startechpt.github.io';
 /** Página pública do pedido no site (resumo, pagamento e botão "Confirmar" para o cliente). */
 export const orderLink = (o: { public_token?: string | null }) => (o.public_token ? `${SITE}/#p/${o.public_token}` : '');
+/** Chave do "modo loja" do site (settings.loja_pin, migração 012). */
+export async function getLojaPin(): Promise<string> {
+  const { data } = await supabase.from('settings').select('value').eq('key', 'loja_pin').maybeSingle();
+  return typeof data?.value === 'string' ? data.value : '';
+}
+/** Abre o site em modo loja: nova proposta, ou o pedido para alterar. */
+export const lojaLink = (pin: string, token?: string | null) => `${SITE}/#loja/${encodeURIComponent(pin)}/${token ? 'e/' + token : 'nova'}`;
 export const cttLink = (code: string) => `https://www.ctt.pt/feapl_2/app/open/objectSearch/objectSearch.jspx?objects=${encodeURIComponent(code)}`;
 
 /** Lista de artigos (pedidos do site têm items; os antigos da /loja têm modelo + extras). */
