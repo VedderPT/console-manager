@@ -34,7 +34,7 @@ begin
   if not found then return jsonb_build_object('ok', false); end if;
   return jsonb_build_object('ok', true, 'ref', o.ref, 'status', o.status, 'shop', v_shop,
     'editable', v_shop or (o.status in ('proposta','novo','contactado','confirmado') and o.paid_at is null),
-    'items', coalesce(o.items, '[]'::jsonb), 'ship', coalesce(o.ship_method, o.delivery), 'dest', o.dest, 'payment', o.payment,
+    'items', coalesce(o.items, '[]'::jsonb), 'ship', case when o.status = 'proposta' then o.ship_method else coalesce(o.ship_method, o.delivery) end, 'dest', o.dest, 'payment', o.payment,
     'first_name', split_part(btrim(o.name), ' ', 1),
     'has_name', length(btrim(coalesce(o.name, ''))) >= 2, 'has_phone', coalesce(o.phone, '') ~ '^\+?[0-9]{9,15}$',
     'has_address', length(btrim(coalesce(o.address, ''))) >= 8, 'stock_done', o.stock_done,
