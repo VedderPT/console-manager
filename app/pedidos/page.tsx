@@ -131,7 +131,7 @@ export default function Pedidos() {
               {isOpen && (
                 <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
                   <ul className="space-y-1 text-sm">
-                    {its.map((i, k) => <li key={k} className="flex justify-between gap-2"><span>{i.qty && i.qty > 1 ? `${i.qty}× ` : ''}<b>{i.name}</b>{i.color ? ` · ${i.color}` : ''}{i.desc ? <span className="block text-xs text-slate-400">{i.desc}</span> : null}</span><span className="whitespace-nowrap text-slate-300">{eur(Number(i.price) * Number(i.qty ?? 1))}</span></li>)}
+                    {its.map((i, k) => <li key={k} className="flex justify-between gap-2"><span>{i.qty && i.qty > 1 ? `${i.qty}× ` : ''}<b>{i.name}</b>{i.color ? ` · ${i.color}` : ''}{i.desc ? <span className="block whitespace-pre-line text-xs text-slate-400">{i.desc.split(/\n(?=Jogos extra:|Jogos à escolha)/)[0]}</span> : null}{i.desc && /\n(Jogos extra:|Jogos à escolha)/.test(i.desc) ? <span className="mt-1 block whitespace-pre-line rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-xs text-amber-200">🎮 {i.desc.slice(i.desc.search(/\n(Jogos extra:|Jogos à escolha)/) + 1)}</span> : null}</span><span className="whitespace-nowrap text-slate-300">{eur(Number(i.price) * Number(i.qty ?? 1))}</span></li>)}
                     {o.ship_cost !== null && <li className="flex justify-between text-slate-400"><span>Portes · {SHIP[o.ship_method ?? o.delivery] ?? o.delivery}{o.dest ? ` · ${DEST[o.dest] ?? o.dest}` : ''}{o.weight_g ? ` · ≈${o.weight_g} g` : ''}</span><span>{eur(Number(o.ship_cost))}</span></li>}
                   </ul>
                   <div className="text-sm">
