@@ -5,6 +5,7 @@ import { useSession } from '@/lib/useSession';
 import { intlPhone, waLink, eur } from '@/lib/shop';
 import { STATUS, NEXT, SHIP, PAY, DEST, SITE, orderLink, cttLink, statusOf, itemsOf, getPagamento, matchColor, type Order, type Pagamento } from '@/lib/orders';
 import Login from '../Login';
+import ShipCopy from './ShipCopy';
 
 const TABS = [
   ['novos', 'Novos', (o: Order) => o.status === 'novo'],
@@ -142,6 +143,7 @@ export default function Pedidos() {
                     {orderLink(o) && <p className="text-xs text-slate-400">🔗 <a className="underline" href={orderLink(o)} target="_blank" rel="noreferrer">Página do pedido para o cliente</a></p>}
                     {o.notes && <p className="mt-1 rounded-lg bg-slate-950 p-2 text-slate-300">💬 {o.notes}</p>}
                   </div>
+                  <ShipCopy o={o} />
                   <div className="flex flex-wrap gap-2">
                     <button className="btn" onClick={() => wa(o, 'confirmar')}>WhatsApp · confirmar</button>
                     <button className="btn-ghost" onClick={() => wa(o, 'pago')}>· pago</button>
