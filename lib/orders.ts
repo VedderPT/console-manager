@@ -25,7 +25,10 @@ export const statusOf = (id: string) => STATUS.find(s => s.id === id) ?? STATUS[
 export const NEXT: Record<string, string> = { novo: 'confirmado', contactado: 'confirmado', confirmado: 'pago', pago: 'a_configurar', a_configurar: 'enviado', enviado: 'entregue' };
 export const SHIP: Record<string, string> = { maos_faro: 'Em mãos (Faro)', registado: 'Correio registado', expresso: 'Correio expresso', cobranca: 'À cobrança' };
 export const PAY: Record<string, string> = { mbway: 'MB WAY', transferencia: 'Transferência', maos: 'Dinheiro em mãos', cobranca: 'À cobrança' };
-export const DEST: Record<string, string> = { cont: 'Continente', acores: 'Açores', madeira: 'Madeira' };
+export const DEST: Record<string, string> = { cont: 'Continente', acores: 'Açores', madeira: 'Madeira', es: 'Espanha continental' };
+/** Nome da forma de envio (Espanha tem um só envio, com portes fixos). */
+export const shipName = (o: { ship_method: string | null; delivery: string; dest: string | null }) =>
+  o.dest === 'es' ? 'Correio para Espanha' : SHIP[o.ship_method ?? o.delivery] ?? o.delivery;
 export const SITE = 'https://startechpt.github.io';
 /** Página pública do pedido no site (resumo, pagamento e botão "Confirmar" para o cliente). */
 export const orderLink = (o: { public_token?: string | null }) => (o.public_token ? `${SITE}/#p/${o.public_token}` : '');
