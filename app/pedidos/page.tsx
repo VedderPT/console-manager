@@ -5,6 +5,7 @@ import { useSession } from '@/lib/useSession';
 import { intlPhone, waLink, eur } from '@/lib/shop';
 import { STATUS, NEXT, SHIP, PAY, DEST, SITE, orderLink, cttLink, statusOf, itemsOf, getPagamento, getLojaPin, lojaLink, matchColor, type Order, type Pagamento } from '@/lib/orders';
 import Login from '../Login';
+import ItemCard, { itemShort } from './ItemCard';
 import ShipCopy from './ShipCopy';
 
 const TABS = [
@@ -128,15 +129,15 @@ export default function Pedidos() {
               <button className="flex w-full items-start justify-between gap-2 text-left" onClick={() => setOpen(isOpen ? null : o.id)}>
                 <div className="min-w-0">
                   <p className="font-semibold leading-tight">{o.preorder && <span className="chip mr-1 bg-amber-400 text-slate-950">pré-reserva</span>}{o.name}</p>
-                  <p className="truncate text-sm text-slate-300">{its.map(i => i.name).join(' + ')}</p>
+                  <p className="text-sm text-slate-300">{its.filter(i => i.kind === 'consola').map(itemShort).join(' + ') || its.map(i => i.name).join(' + ')}</p>
                   <p className="text-xs text-slate-500">{o.ref} · {when} · {o.source === 'site' ? 'site' : o.source === 'proposta' ? 'proposta' : 'loja'}</p>
                 </div>
                 <div className="text-right"><span className={`chip ${st.tone}`}>{st.label}</span>{o.total !== null && <p className="mt-1 font-bold text-amber-300">{eur(Number(o.total))}</p>}</div>
               </button>
               {isOpen && (
                 <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
-                  <ul className="space-y-1 text-sm">
-                    {its.map((i, k) => <li key={k} className="flex justify-between gap-2"><span>{i.qty && i.qty > 1 ? `${i.qty}× ` : ''}<b>{i.name}</b>{i.color ? ` · ${i.color}` : ''}{i.desc ? <span className="block whitespace-pre-line text-xs text-slate-400">{i.desc.split(/\n(?=Jogos extra:|Jogos à escolha)/)[0]}</span> : null}{i.desc && /\n(Jogos extra:|Jogos à escolha)/.test(i.desc) ? <span className="mt-1 block whitespace-pre-line rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-xs text-amber-200">🎮 {i.desc.slice(i.desc.search(/\n(Jogos extra:|Jogos à escolha)/) + 1)}</span> : null}</span><span className="whitespace-nowrap text-slate-300">{eur(Number(i.price) * Number(i.qty ?? 1))}</span></li>)}
+                  <ul className="space-y-2 text-sm">
+                    {its.map((i, k) => <ItemCard key={k} it={i} price={eur(Number(i.price) * Number(i.qty ?? 1))} />)}
                     {o.ship_cost !== null && <li className="flex justify-between text-slate-400"><span>Portes · {SHIP[o.ship_method ?? o.delivery] ?? o.delivery}{o.dest ? ` · ${DEST[o.dest] ?? o.dest}` : ''}{o.weight_g ? ` · ≈${o.weight_g} g` : ''}</span><span>{eur(Number(o.ship_cost))}</span></li>}
                   </ul>
                   <div className="text-sm">
