@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/useSession';
 import { intlPhone, waLink, eur } from '@/lib/shop';
-import { STATUS, NEXT, PAY, DEST, shipName, SITE, orderLink, cttLink, statusOf, itemsOf, getPagamento, getLojaPin, lojaLink, matchColor, type Order, type Pagamento } from '@/lib/orders';
+import { STATUS, NEXT, PAY, DEST, shipName, waEs, SITE, orderLink, cttLink, statusOf, itemsOf, getPagamento, getLojaPin, lojaLink, matchColor, type Order, type Pagamento } from '@/lib/orders';
 import Login from '../Login';
 import ItemCard, { itemShort } from './ItemCard';
 import ShipCopy from './ShipCopy';
@@ -88,16 +88,15 @@ export default function Pedidos() {
     const first = o.name === 'Cliente' ? '' : o.name.split(' ')[0];
     const its = itemsOf(o).map(i => `${i.qty && i.qty > 1 ? i.qty + '× ' : ''}${i.name}${i.color ? ' ' + i.color : ''}`).join(', ');
     const link = orderLink(o);
-    const es = o.dest === 'es'; // Espanha: só transferência bancária
-    const pay = [!es && pg.mbway && `MB WAY para ${pg.mbway}`, pg.iban && `transferência para ${pg.iban}${pg.titular ? ' (' + pg.titular + ')' : ''}`].filter(Boolean).join(' ou ');
-    const t = {
+    const pay = [pg.mbway && `MB WAY para ${pg.mbway}`, pg.iban && `transferência para ${pg.iban}${pg.titular ? ' (' + pg.titular + ')' : ''}`].filter(Boolean).join(' ou ');
+    const t = (o.dest === 'es' ? waEs(o, pg, eur) : {
       confirmar: o.ship_method === 'cobranca'
         ? `Olá ${first}! Recebemos o teu pedido ${o.ref}: ${its}. Total ${eur(Number(o.total ?? 0))}. Como escolheste envio à cobrança, só os portes (${eur(Number(o.ship_cost ?? 0))}) são pagos já${pay ? ', por ' + pay : ''}; o resto pagas ao receber.${link ? ` Podes ver e confirmar o pedido aqui: ${link}` : ''} Obrigado! Star Tech`
-        : `Olá ${first}! Recebemos o teu pedido ${o.ref}: ${its}. Total ${eur(Number(o.total ?? 0))} (portes incluídos). Para confirmar, podes pagar por ${pay || (es ? 'transferência bancária' : 'MB WAY ou transferência')}, com a referência ${o.ref}.${link ? ` Resumo e dados de pagamento: ${link}` : ''} Obrigado! Star Tech`,
+        : `Olá ${first}! Recebemos o teu pedido ${o.ref}: ${its}. Total ${eur(Number(o.total ?? 0))} (portes incluídos). Para confirmar, podes pagar por ${pay || 'MB WAY ou transferência'}, com a referência ${o.ref}.${link ? ` Resumo e dados de pagamento: ${link}` : ''} Obrigado! Star Tech`,
       proposta: `Olá${first ? ' ' + first : ''}! Preparei a tua proposta ${o.ref} na Star Tech: ${its}. Total ${eur(Number(o.total ?? 0))}${o.ship_cost === null ? ' (sem portes)' : ''}. Vê aqui se está tudo bem — podes mudar o que quiseres, pôr a tua morada — e confirma: ${link} Obrigado! Star Tech`,
       pago: `Olá ${first}! Pagamento do pedido ${o.ref} recebido, obrigado! Vamos preparar e testar tudo e avisamos quando seguir.`,
-      enviado: `Olá ${first}! O teu pedido ${o.ref} já seguiu${o.ship_method ? ' por ' + (es ? 'correio' : shipName(o).toLowerCase()) : ''}.${o.tracking ? ` Código CTT: ${o.tracking} (${cttLink(o.tracking)}).` : ''} Podes acompanhar em ${orderLink(o) || SITE + '/#seguir'}. Boas jogatanas! Star Tech`,
-    }[kind];
+      enviado: `Olá ${first}! O teu pedido ${o.ref} já seguiu${o.ship_method ? ' por ' + shipName(o).toLowerCase() : ''}.${o.tracking ? ` Código CTT: ${o.tracking} (${cttLink(o.tracking)}).` : ''} Podes acompanhar em ${orderLink(o) || SITE + '/#seguir'}. Boas jogatanas! Star Tech`,
+    })[kind];
     window.open(o.phone ? waLink(t, intlPhone(o.phone)) : `https://wa.me/?text=${encodeURIComponent(t)}`, '_blank');
   }
 

@@ -31,7 +31,7 @@ export const shipName = (o: { ship_method: string | null; delivery: string; dest
   o.dest === 'es' ? 'Correio para Espanha' : SHIP[o.ship_method ?? o.delivery] ?? o.delivery;
 export const SITE = 'https://startechpt.github.io';
 /** Página pública do pedido no site (resumo, pagamento e botão "Confirmar" para o cliente). */
-export const orderLink = (o: { public_token?: string | null }) => (o.public_token ? `${SITE}/#p/${o.public_token}` : '');
+export const orderLink = (o: { public_token?: string | null; dest?: string | null }) => (o.public_token ? `${SITE}/${o.dest === 'es' ? '?lang=es' : ''}#p/${o.public_token}` : '');
 /** Chave do "modo loja" do site (settings.loja_pin, migração 012). */
 export async function getLojaPin(): Promise<string> {
   const { data } = await supabase.from('settings').select('value').eq('key', 'loja_pin').maybeSingle();
@@ -61,4 +61,27 @@ export function matchColor(site: string | undefined, appColors: { id: string; na
   if (!site) return null;
   const exact = appColors.find(c => c.name.toLowerCase() === site.toLowerCase());
   return exact ?? appColors.find(c => base(c.name) === base(site)) ?? null;
+}
+
+/** Cores e acessórios em espanhol, para as mensagens a clientes de Espanha. */
+const ES: [RegExp, string][] = [
+  [/Bolsa de armazenamento/g, 'Funda de almacenamiento'], [/Botões ABXY \+ capas de joystick/g, 'Botones ABXY + tapas de joystick'],
+  [/Capa de silicone/g, 'Funda de silicona'], [/Capa protetora \(shell\)/g, 'Carcasa protectora'], [/Tampa traseira transparente/g, 'Tapa trasera transparente'], [/Grip TPU/g, 'Grip de TPU'], [/^Bolsa /, 'Funda '],
+  [/\bPreto\b/g, 'Negro'], [/\bBranco\b/g, 'Blanco'], [/\bCinzento\b/g, 'Gris'], [/\bRoxo\b/g, 'Morado'], [/\bAmarelo\b/g, 'Amarillo'], [/\bVermelho\b/g, 'Rojo'], [/\bLaranja\b/g, 'Naranja'],
+  [/\bPrata\b/g, 'Plata'], [/\bGelo\b/g, 'Hielo'], [/\bIndigo\b/g, 'Índigo'], [/\bCreme\b/g, 'Crema'], [/\bCrystal\b/g, 'Cristal'], [/c\/ ?Joystick/g, 'con joystick'],
+];
+export const toEs = (s: string) => ES.reduce((t, [a, b]) => t.replace(a, b), s);
+
+/** Mensagens WhatsApp em espanhol (pedidos com destino Espanha: só transferência, sem envio à cobrança). */
+export function waEs(o: Order, pg: Pagamento, eur: (n: number) => string) {
+  const first = o.name === 'Cliente' ? '' : ' ' + o.name.split(' ')[0];
+  const its = itemsOf(o).map(i => `${i.qty && i.qty > 1 ? i.qty + '× ' : ''}${toEs(i.name)}${i.color ? ' ' + toEs(i.color) : ''}`).join(', ');
+  const link = orderLink(o); const total = eur(Number(o.total ?? 0));
+  const pay = pg.iban ? `transferencia bancaria al IBAN ${pg.iban}${pg.titular ? ' (' + pg.titular + ')' : ''}` : 'transferencia bancaria';
+  return {
+    confirmar: `¡Hola${first}! Hemos recibido tu pedido ${o.ref}: ${its}. Total ${total}${o.ship_cost === null ? ' (sin gastos de envío)' : ' (gastos de envío incluidos)'}. Para confirmar, puedes pagar por ${pay}, indicando la referencia ${o.ref}.${link ? ` Resumen y datos de pago: ${link}` : ''} ¡Gracias! Star Tech`,
+    proposta: `¡Hola${first}! He preparado tu propuesta ${o.ref} en Star Tech: ${its}. Total ${total}${o.ship_cost === null ? ' (sin gastos de envío)' : ''}. Mira aquí si está todo bien (puedes cambiar lo que quieras y poner tu dirección) y confirma: ${link} ¡Gracias! Star Tech`,
+    pago: `¡Hola${first}! Hemos recibido el pago del pedido ${o.ref}, ¡gracias! Vamos a prepararlo y probarlo todo, y te avisamos cuando salga.`,
+    enviado: `¡Hola${first}! Tu pedido ${o.ref} ya está en camino por correo.${o.tracking ? ` Código de seguimiento CTT: ${o.tracking} (${cttLink(o.tracking)}).` : ''} Puedes seguirlo en ${link || SITE + '/?lang=es#seguir'}. ¡A disfrutar! Star Tech`,
+  };
 }
