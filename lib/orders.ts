@@ -16,7 +16,7 @@ export const STATUS: { id: string; label: string; tone: string }[] = [
   { id: 'contactado', label: 'Contactado', tone: 'bg-slate-600 text-white' },
   { id: 'confirmado', label: 'Confirmado', tone: 'bg-blue-500 text-white' },
   { id: 'pago', label: 'Pago', tone: 'bg-emerald-500 text-slate-950' },
-  { id: 'a_configurar', label: 'A configurar', tone: 'bg-violet-500 text-white' },
+  { id: 'a_configurar', label: 'A preparar', tone: 'bg-violet-500 text-white' },
   { id: 'enviado', label: 'Enviado', tone: 'bg-teal-500 text-slate-950' },
   { id: 'entregue', label: 'Entregue', tone: 'bg-slate-700 text-slate-200' },
   { id: 'cancelado', label: 'Cancelado', tone: 'bg-red-500/80 text-white' },
@@ -50,7 +50,8 @@ export async function getPagamento(): Promise<Pagamento> {
   return { mbway: '', iban: '', titular: 'Star Tech', ...(data?.value as Partial<Pagamento> ?? {}) };
 }
 
-const base = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+// "Branco Transparente (Crystal)" na app = "Crystal" no site
+const base = (s: string) => /\bcrystal\b/i.test(s) ? 'crystal' : s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
   .replace(/transparente|crystal|full|c\/.*$|\(.*?\)/g, ' ').replace(/cinza\b/g, 'cinzento').replace(/\s+/g, ' ').trim().split(' ')[0];
 /** Cor do site → cor da app (mesma cor base, ignora "transparente", "full"...). */
 export function matchColor(site: string | undefined, appColors: { id: string; name: string }[]) {
