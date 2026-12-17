@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/useSession';
-import { intlPhone, waLink, eur } from '@/lib/shop';
+import { intlPhone, openWa, eur } from '@/lib/shop';
 import { STATUS, NEXT, PAY, DEST, shipName, waEs, SITE, orderLink, cttLink, statusOf, itemsOf, getPagamento, getLojaPin, lojaLink, matchColor, type Order, type Pagamento } from '@/lib/orders';
 import Login from '../Login';
 import ItemCard, { itemShort } from './ItemCard';
@@ -95,9 +95,9 @@ export default function Pedidos() {
         : `Olá ${first}! Recebemos o teu pedido ${o.ref}: ${its}. Total ${eur(Number(o.total ?? 0))} (portes incluídos). Para confirmar, podes pagar por ${pay || 'MB WAY ou transferência'}, com a referência ${o.ref}.${link ? ` Resumo e dados de pagamento: ${link}` : ''} Obrigado! Star Tech`,
       proposta: `Olá${first ? ' ' + first : ''}! Preparei a tua proposta ${o.ref} na Star Tech: ${its}. Total ${eur(Number(o.total ?? 0))}${o.ship_cost === null ? ' (sem portes)' : ''}. Vê aqui se está tudo bem — podes mudar o que quiseres, pôr a tua morada — e confirma: ${link} Obrigado! Star Tech`,
       pago: `Olá ${first}! Pagamento do pedido ${o.ref} recebido, obrigado! Vamos preparar e testar tudo e avisamos quando seguir.`,
-      enviado: `Olá ${first}! O teu pedido ${o.ref} já seguiu${o.ship_method ? ' por ' + shipName(o).toLowerCase() : ''}.${o.tracking ? ` Código CTT: ${o.tracking} (${cttLink(o.tracking)}).` : ''} Podes acompanhar em ${orderLink(o) || SITE + '/#seguir'}. Boas jogatanas! Star Tech`,
+      enviado: `Olá ${first}! O teu pedido ${o.ref} já seguiu${o.ship_method ? ' por ' + shipName(o).toLowerCase() : ''}.${o.tracking ? `\n\nCódigo CTT: ${o.tracking}\n${cttLink(o.tracking)}\nNo site dos CTT, marca "Não sou um robô" e carrega em "Procurar".\n\n` : ' '}Podes acompanhar em ${orderLink(o) || SITE + '/#seguir'}. Boas jogatanas! Star Tech`,
     })[kind];
-    window.open(o.phone ? waLink(t, intlPhone(o.phone)) : `https://wa.me/?text=${encodeURIComponent(t)}`, '_blank');
+    openWa(t, o.phone ? intlPhone(o.phone) : '');
   }
 
   if (loading) return <p className="mt-16 text-center text-slate-400">A carregar…</p>;
@@ -185,7 +185,7 @@ function TrackBox({ o, save }: { o: Order; save: (t: string) => void }) {
   return (
     <div className="flex gap-2">
       <input className="input" placeholder="Código CTT (ex.: LA123456789PT)" value={t} onChange={e => setT(e.target.value.toUpperCase())} />
-      <button className="btn-ghost" onClick={() => save(t.trim())}>Guardar</button>
+      <button className="btn-ghost" onClick={() => save(t.replace(/\s+/g, ''))}>Guardar</button>
       {o.tracking && <a className="btn-ghost" href={cttLink(o.tracking)} target="_blank" rel="noreferrer">CTT ↗</a>}
     </div>);
 }

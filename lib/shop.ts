@@ -29,6 +29,14 @@ export const photoUrls = (m: ShopModel) => {
 export const minPrice = (m: ShopModel) => (m.versions.length ? Math.min(...m.versions.map(v => Number(v.price))) : null);
 export const waLink = (text: string, phone = WHATSAPP) => `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 
+/** Mensagens da loja para o cliente. No PC abre o WhatsApp Web (onde está ligada a conta Business), porque o wa.me
+ *  abriria a app WhatsApp do Windows com a conta pessoal. No telemóvel continua o wa.me. */
+export function openWa(text: string, phone = '') {
+  const t = encodeURIComponent(text);
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) window.open(`https://wa.me/${phone}?text=${t}`, '_blank');
+  else window.open(`https://web.whatsapp.com/send?${phone ? `phone=${phone}&` : ''}text=${t}`, 'startech-wa');
+}
+
 /** Telemóvel PT (9 dígitos) → formato internacional para o wa.me. */
 export function intlPhone(p: string) {
   const d = p.replace(/[^0-9]/g, '');

@@ -39,7 +39,7 @@ export async function getLojaPin(): Promise<string> {
 }
 /** Abre o site em modo loja: nova proposta, ou o pedido para alterar. */
 export const lojaLink = (pin: string, token?: string | null) => `${SITE}/#loja/${encodeURIComponent(pin)}/${token ? 'e/' + token : 'nova'}`;
-export const cttLink = (code: string) => `https://www.ctt.pt/feapl_2/app/open/objectSearch/objectSearch.jspx?objects=${encodeURIComponent(code)}`;
+export const cttLink = (code: string) => `https://www.ctt.pt/feapl_2/app/open/objectSearch/objectSearch.jspx?objects=${encodeURIComponent(code.replace(/\s+/g, ''))}`;
 
 /** Lista de artigos (pedidos do site têm items; os antigos da /loja têm modelo + extras). */
 export function itemsOf(o: Order): Item[] {
@@ -82,6 +82,6 @@ export function waEs(o: Order, pg: Pagamento, eur: (n: number) => string) {
     confirmar: `¡Hola${first}! Hemos recibido tu pedido ${o.ref}: ${its}. Total ${total}${o.ship_cost === null ? ' (sin gastos de envío)' : ' (gastos de envío incluidos)'}. Para confirmar, puedes pagar por ${pay}, indicando la referencia ${o.ref}.${link ? ` Resumen y datos de pago: ${link}` : ''} ¡Gracias! Star Tech`,
     proposta: `¡Hola${first}! He preparado tu propuesta ${o.ref} en Star Tech: ${its}. Total ${total}${o.ship_cost === null ? ' (sin gastos de envío)' : ''}. Mira aquí si está todo bien (puedes cambiar lo que quieras y poner tu dirección) y confirma: ${link} ¡Gracias! Star Tech`,
     pago: `¡Hola${first}! Hemos recibido el pago del pedido ${o.ref}, ¡gracias! Vamos a prepararlo y probarlo todo, y te avisamos cuando salga.`,
-    enviado: `¡Hola${first}! Tu pedido ${o.ref} ya está en camino por correo.${o.tracking ? ` Código de seguimiento CTT: ${o.tracking} (${cttLink(o.tracking)}).` : ''} Puedes seguirlo en ${link || SITE + '/?lang=es#seguir'}. ¡A disfrutar! Star Tech`,
+    enviado: `¡Hola${first}! Tu pedido ${o.ref} ya está en camino por correo.${o.tracking ? `\n\nCódigo de seguimiento CTT: ${o.tracking}\n${cttLink(o.tracking)}\nEn la web de CTT, marca «No soy un robot» y pulsa «Procurar» (buscar).\n\n` : ' '}Puedes seguirlo en ${link || SITE + '/?lang=es#seguir'}. ¡A disfrutar! Star Tech`,
   };
 }
