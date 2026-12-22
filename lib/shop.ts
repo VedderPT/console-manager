@@ -20,7 +20,7 @@ export async function fetchCatalog(): Promise<Catalog> {
   return data as Catalog;
 }
 
-export const eur = (n: number) => `${String(n).replace('.', ',')} €`;
+export const eur = (n: number) => `${(Number.isInteger(n) ? String(n) : (Math.round(n * 100) / 100).toFixed(2)).replace('.', ',')} €`;
 export const photoUrls = (m: ShopModel) => {
   const g = m.photos.map(p => imageUrl(p)).filter(Boolean) as string[];
   const cover = imageUrl(m.image_path);

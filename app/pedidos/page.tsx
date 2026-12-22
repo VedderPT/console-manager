@@ -3,16 +3,19 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/useSession';
 import { intlPhone, openWa, eur } from '@/lib/shop';
-import { STATUS, NEXT, PAY, DEST, shipName, waEs, SITE, orderLink, cttLink, statusOf, itemsOf, getPagamento, getLojaPin, lojaLink, matchColor, type Order, type Pagamento } from '@/lib/orders';
+import { STATUS, NEXT, shipName, waEs, SITE, orderLink, cttLink, statusOf, itemsOf, getPagamento, getLojaPin, lojaLink, matchColor, type Order, type Pagamento } from '@/lib/orders';
 import Login from '../Login';
-import ItemCard, { itemShort } from './ItemCard';
+import { itemShort } from './ItemCard';
+import Recibo, { Progresso } from './Recibo';
+import { useCatalog } from '@/lib/catalog';
 import ShipCopy from './ShipCopy';
 
 const TABS = [
   ['novos', 'Novos', (o: Order) => o.status === 'novo'],
   ['propostas', 'Propostas', (o: Order) => o.status === 'proposta'],
   ['curso', 'Em curso', (o: Order) => ['contactado', 'confirmado', 'pago', 'a_configurar'].includes(o.status)],
-  ['enviados', 'Enviados', (o: Order) => ['enviado', 'entregue'].includes(o.status)],
+  ['enviados', 'Enviados', (o: Order) => o.status === 'enviado'],
+  ['entregues', 'Entregues', (o: Order) => o.status === 'entregue'],
   ['cancelados', 'Cancelados', (o: Order) => o.status === 'cancelado'],
   ['todos', 'Todos', () => true],
 ] as const;
@@ -27,6 +30,7 @@ export default function Pedidos() {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState('');
   const [pin, setPin] = useState('');
+  const cat = useCatalog();
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(300);
@@ -136,18 +140,17 @@ export default function Pedidos() {
               </button>
               {isOpen && (
                 <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
-                  <ul className="space-y-2 text-sm">
-                    {its.map((i, k) => <ItemCard key={k} it={i} price={eur(Number(i.price) * Number(i.qty ?? 1))} />)}
-                    {o.ship_cost !== null && <li className="flex justify-between text-slate-400"><span>Portes · {shipName(o)}{o.dest ? ` · ${DEST[o.dest] ?? o.dest}` : ''}{o.weight_g ? ` · ≈${o.weight_g} g` : ''}</span><span>{eur(Number(o.ship_cost))}</span></li>}
-                  </ul>
-                  <div className="text-sm">
+                  <Progresso o={o} />
+                  <Recibo o={o} items={its} cat={cat} />
+                  <div className="space-y-1 rounded-lg bg-slate-950 p-3 text-sm">
                     <p><b>{o.name}</b> · <a className="underline" href={`tel:${o.phone}`}>{o.phone}</a>{o.email ? <> · <a className="underline" href={`mailto:${o.email}?subject=${encodeURIComponent('Pedido ' + o.ref + ' · Star Tech')}`}>{o.email}</a></> : null}</p>
-                    {o.address && <p className="text-slate-300">📍 {o.address}</p>}
-                    <p className="text-slate-300">💳 {PAY[o.payment ?? ''] ?? o.payment ?? '—'}{o.paid_at ? ` · pago a ${new Date(o.paid_at).toLocaleDateString('pt-PT')}` : ''}</p>
+                    {(o.ship_method ?? o.delivery) === 'maos_faro' ? <p className="text-slate-300">🤝 Entrega em mãos em Faro (combinar dia e local)</p> : o.address && <p className="text-slate-300">📍 {o.address}</p>}
                     {o.confirmed_at && <p className="text-emerald-300">✓ Confirmado pelo cliente no site a {new Date(o.confirmed_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })}</p>}
                     {orderLink(o) && <p className="text-xs text-slate-400">🔗 <a className="underline" href={orderLink(o)} target="_blank" rel="noreferrer">Página do pedido para o cliente</a></p>}
-                    {o.notes && <p className="mt-1 rounded-lg bg-slate-950 p-2 text-slate-300">💬 {o.notes}</p>}
+                    {o.notes && <p className="mt-1 rounded-lg bg-slate-900 p-2 text-slate-300">💬 {o.notes}</p>}
+                    {(o.ship_method ?? o.delivery) !== 'maos_faro' && <div className="pt-2"><TrackBox o={o} save={(t: string) => patch(o, { tracking: t || null }, 'Código CTT guardado.')} /></div>}
                   </div>
+                  {NEXT[o.status] && <button className={`w-full rounded-xl py-3 font-bold ${NEXT[o.status] === 'entregue' ? 'bg-emerald-400 text-emerald-950' : 'bg-amber-400 text-slate-950'}`} disabled={busy === o.id} onClick={() => setStatus(o, (o.ship_method ?? o.delivery) === 'maos_faro' && NEXT[o.status] === 'enviado' ? 'entregue' : NEXT[o.status])}>{NEXT[o.status] === 'entregue' || ((o.ship_method ?? o.delivery) === 'maos_faro' && NEXT[o.status] === 'enviado') ? 'Marcar como Entregue' : `→ ${statusOf(NEXT[o.status]).label}`}</button>}
                   <ShipCopy o={o} />
                   <div className="flex flex-wrap gap-2">
                     {pin && o.public_token && <a className="btn-ghost" href={lojaLink(pin, o.public_token)} target="_blank" rel="noreferrer">✏️ Alterar no site</a>}
@@ -163,9 +166,7 @@ export default function Pedidos() {
                     <select className="input !w-auto" value={o.status} disabled={busy === o.id} onChange={e => setStatus(o, e.target.value)}>
                       {STATUS.map(s2 => <option key={s2.id} value={s2.id}>{s2.label}</option>)}
                     </select>
-                    {NEXT[o.status] && <button className="btn" disabled={busy === o.id} onClick={() => setStatus(o, NEXT[o.status])}>→ {statusOf(NEXT[o.status]).label}</button>}
                   </div>
-                  <TrackBox o={o} save={(t: string) => patch(o, { tracking: t || null }, 'Código CTT guardado.')} />
                   <NotesBox o={o} save={(t: string) => patch(o, { internal_notes: t || null }, 'Nota guardada.')} />
                   <div className="flex flex-wrap items-center gap-2">
                     {o.stock_done ? <span className="chip bg-emerald-900 text-emerald-300">✓ stock atualizado</span>

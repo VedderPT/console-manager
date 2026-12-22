@@ -18,7 +18,7 @@ export const STATUS: { id: string; label: string; tone: string }[] = [
   { id: 'pago', label: 'Pago', tone: 'bg-emerald-500 text-slate-950' },
   { id: 'a_configurar', label: 'A preparar', tone: 'bg-violet-500 text-white' },
   { id: 'enviado', label: 'Enviado', tone: 'bg-teal-500 text-slate-950' },
-  { id: 'entregue', label: 'Entregue', tone: 'bg-slate-700 text-slate-200' },
+  { id: 'entregue', label: 'Entregue', tone: 'bg-emerald-800 text-emerald-100' },
   { id: 'cancelado', label: 'Cancelado', tone: 'bg-red-500/80 text-white' },
 ];
 export const statusOf = (id: string) => STATUS.find(s => s.id === id) ?? STATUS[1];
