@@ -1,12 +1,12 @@
 'use client';
 import type { CSSProperties, ReactNode } from 'react';
 import { eur } from '@/lib/shop';
-import { shipName, PAY, type Item, type Order } from '@/lib/orders';
+import { shipName, PAY, SITE, type Item, type Order } from '@/lib/orders';
 import { accImg, androidSplit, consoleImg, optionOf, sdSprite, type Catalog } from '@/lib/catalog';
 import { infoOf } from './ItemCard';
 import { valorCobranca } from './ShipCopy';
 
-type ItemX = Item & { tipo?: string; cap?: string; opt?: string; sd?: string; of?: string; pp?: { base?: number; opt?: number } };
+type ItemX = Item & { sdx?: number; tipo?: string; cap?: string; opt?: string; sd?: string; of?: string; pp?: { base?: number; opt?: number } };
 type Row = { img?: string; sprite?: CSSProperties | null; badge?: string; title: ReactNode; sub?: ReactNode; price: string; strong?: boolean };
 
 const isCobranca = (o: Order) => o.ship_method === 'cobranca' || o.payment === 'cobranca';
@@ -31,7 +31,8 @@ export default function Recibo({ o, items, cat }: { o: Order; items: Item[]; cat
     const head: Row = { img: consoleImg(cat, c.site_id, c.color), title: <>{qty > 1 ? `${qty}× ` : ''}{c.name}</>, sub: [f.cor, f.linux ? f.sistema : f.versao].filter(Boolean).join(' · '), price: eur(price), strong: true };
     const rows: Row[] = [];
     if (f.linux) {
-      if (f.sd) rows.push({ sprite: sdSprite(f.sd, false), title: `microSD ${f.sd} · com jogos`, price: 'incluído' });
+      if (c.sdx) head.price = eur((Number(c.price) - Number(c.sdx)) * qty);
+      if (f.sd) { const pny = /pny/i.test(f.sd); const nm = /kioxia|pny/i.test(f.sd) ? f.sd : `Kioxia ${f.sd}`; rows.push({ sprite: pny ? null : sdSprite(f.sd, false), img: pny ? `${SITE}/img/sd-pny-128.webp` : undefined, title: `microSD ${nm} · com jogos`, price: c.sdx ? `+${eur(Number(c.sdx))}` : 'incluído' }); }
       if (f.jogos.length) rows.push({ badge: String(f.jogos.length), title: f.jogosTitulo || 'Jogos extra', sub: <span className="text-amber-300">{f.jogos.join(' · ')}</span>, price: 'incluído' });
     } else if (c.opt || (f.opcao && !/^Só a consola/i.test(f.opcao))) {
       const sp = androidSplit(cat, Number(c.price), c.opt, c.pp); const op = optionOf(cat, c.opt);

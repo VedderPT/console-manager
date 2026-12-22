@@ -40,15 +40,23 @@ export default function Acessorios() {
     const c = window.prompt('Nome da cor nova (igual ao site, ex.: Preto):'); if (!c?.trim()) return;
     await adjust(k, c.trim(), 0);
   }
+  /** Cartões microSD das Linux (sd|…): só "disponível" ou "esgotado", para todas as consolas de uma vez. */
+  async function setSd(k: string, on: boolean) {
+    setBusy(k); setMsg('');
+    const cur = total(k); const d = on ? (cur > 0 ? 0 : 99) : -cur;
+    if (d) { const { error } = await supabase.rpc('accessory_adjust', { p_key: k, p_color: '', p_delta: d, p_note: on ? 'cartão disponível' : 'cartão esgotado' }); if (error) setMsg(error.message); }
+    await load(); setBusy('');
+  }
   async function toggle(a: Acc) { await supabase.from('accessories').update({ active: !a.active }).eq('key', a.key); load(); }
 
   if (loading) return <p className="mt-16 text-center text-slate-400">A carregar…</p>;
   if (!session) return <Login />;
   const s = q.toLowerCase();
-  const shown = acc.filter(a => a.name.toLowerCase().includes(s)).filter(a =>
+  const sds = acc.filter(a => a.key.startsWith('sd|'));
+  const shown = acc.filter(a => !a.key.startsWith('sd|')).filter(a => a.name.toLowerCase().includes(s)).filter(a =>
     f === 'todos' ? true : f === 'bolsas' ? a.key.includes('bolsa') : f === 'zero' ? total(a.key) === 0 : !a.key.endsWith('|bolsa-incluida'));
-  const units = acc.filter(a => !a.key.endsWith('|bolsa-incluida')).reduce((t, a) => t + total(a.key), 0);
-  const value = acc.reduce((t, a) => t + (a.price ? Number(a.price) * total(a.key) : 0), 0);
+  const units = acc.filter(a => !a.key.endsWith('|bolsa-incluida') && !a.key.startsWith('sd|')).reduce((t, a) => t + total(a.key), 0);
+  const value = acc.filter(a => !a.key.startsWith('sd|')).reduce((t, a) => t + (a.price ? Number(a.price) * total(a.key) : 0), 0);
 
   return (
     <>
@@ -64,6 +72,24 @@ export default function Acessorios() {
           <button key={id} onClick={() => setF(id)} className={`chip whitespace-nowrap ${f === id ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-200'}`}>{l}</button>))}
       </div>
       {msg && <p className="mt-3 text-sm text-amber-200">{msg}</p>}
+      {sds.length > 0 && (
+        <section className="card mt-4 space-y-2">
+          <div>
+            <p className="font-semibold">Cartões microSD · consolas Linux</p>
+            <p className="text-xs text-slate-400">Vale para todas as Linux de uma vez. Esgotado: o site mostra o cartão como esgotado (pré-reserva) e passa a sugerir outro com a mesma capacidade, se houver.</p>
+          </div>
+          {sds.map(a => { const on = total(a.key) > 0; return (
+            <div key={a.key} className="flex items-center gap-3 rounded-lg bg-slate-950 p-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold leading-tight">{a.name.replace(/\s*\(Linux\)$/, '')}</p>
+                <p className="text-xs text-slate-400">{a.price ? `+${eur(Number(a.price))} sobre o preço da consola` : 'incluído no preço da consola'}</p>
+              </div>
+              <button role="switch" aria-checked={on} disabled={busy === a.key} onClick={() => setSd(a.key, !on)}
+                className={`min-h-[44px] min-w-[118px] rounded-full px-3 text-sm font-bold ${on ? 'bg-emerald-500 text-slate-950' : 'bg-red-900/70 text-red-100'}`}>
+                {busy === a.key ? '…' : on ? '● Disponível' : '○ Esgotado'}
+              </button>
+            </div>); })}
+        </section>)}
       <ul className="mt-4 space-y-2">
         {shown.map(a => {
           const rows = byKey.get(a.key) ?? []; const n = total(a.key);
