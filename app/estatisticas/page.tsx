@@ -11,7 +11,7 @@ type Sold = { id: string; sold_at: string | null; sold_channel: string | null; m
 const PAGOS = ['pago', 'a_configurar', 'enviado', 'entregue'];
 const ABERTOS = ['novo', 'contactado', 'confirmado'];
 const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-const CANAL: Record<string, string> = { olx: 'OLX', wallapop: 'Wallapop', vinted: 'Vinted', marketplace: 'Marketplace', whatsapp: 'WhatsApp', site: 'Site', loja: 'Loja (antiga)' };
+const CANAL: Record<string, string> = { olx: 'OLX', wallapop: 'Wallapop', vinted: 'Vinted', marketplace: 'Marketplace', whatsapp: 'WhatsApp', site: 'Site', loja: 'Loja (antiga)', maos: 'Em mãos', proposta: 'Proposta' };
 const ym = (d: string) => d.slice(0, 7);
 const net = (o: Order) => Number(o.subtotal ?? o.total ?? 0);
 
@@ -57,9 +57,9 @@ export default function Estatisticas() {
     pagos.forEach(o => itemsOf(o).filter(i => i.kind === 'acessorio').forEach(i => acc.set(i.name, (acc.get(i.name) ?? 0) + (i.qty ?? 1))));
     const canais = new Map<string, number>();
     orders.forEach(o => canais.set(o.source, (canais.get(o.source) ?? 0) + 1));
-    sold.forEach(u => { if (u.sold_channel) canais.set(u.sold_channel, (canais.get(u.sold_channel) ?? 0) + 1); });
+    sold.forEach(u => { if (u.sold_channel && u.sold_channel !== 'whatsapp') canais.set(u.sold_channel, (canais.get(u.sold_channel) ?? 0) + 1); });
     const cli = new Map<string, { n: number; v: number; nome: string; ult: string }>();
-    pagos.forEach(o => { const k = o.phone.replace(/\D/g, '').slice(-9); const c = cli.get(k) ?? { n: 0, v: 0, nome: o.name, ult: o.created_at }; c.n++; c.v += net(o); c.ult = o.created_at; cli.set(k, c); });
+    pagos.forEach(o => { const k = o.phone.replace(/\D/g, '').slice(-9) || (o.name.startsWith('Cliente ') ? o.ref : o.name.toLowerCase()); const c = cli.get(k) ?? { n: 0, v: 0, nome: o.name, ult: o.created_at }; c.n++; c.v += net(o); c.ult = o.created_at; cli.set(k, c); });
     const repetem = [...cli.values()].filter(c => c.n > 1).sort((a, b) => b.v - a.v);
     const topCli = [...cli.values()].sort((a, b) => b.v - a.v).slice(0, 5);
     const fora = sold.reduce((t, u) => t + Number(u.model_versions?.price ?? 0), 0);

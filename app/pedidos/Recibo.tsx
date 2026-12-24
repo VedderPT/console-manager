@@ -4,6 +4,7 @@ import { eur } from '@/lib/shop';
 import { shipName, PAY, SITE, type Item, type Order } from '@/lib/orders';
 import { accImg, androidSplit, consoleImg, optionOf, sdSprite, type Catalog } from '@/lib/catalog';
 import { infoOf } from './ItemCard';
+import { isCanal } from '@/lib/stock';
 import { valorCobranca } from './ShipCopy';
 
 type ItemX = Item & { sdx?: number; tipo?: string; cap?: string; opt?: string; sd?: string; of?: string; pp?: { base?: number; opt?: number } };
@@ -22,17 +23,21 @@ function Thumb({ r, big }: { r: Row; big?: boolean }) {
 /** Pedido em formato de recibo: cada consola com o que leva por baixo, tudo com o seu preço. */
 export default function Recibo({ o, items, cat }: { o: Order; items: Item[]; cat: Catalog | null }) {
   const its = items as ItemX[];
+  // vendas fora do site só têm o total: não mostrar preços a zero
+  const fora = isCanal(o.source);
+  const money = (n: number) => (fora && !n ? '' : eur(n));
   const consolas = its.filter(i => i.kind === 'consola');
   const used = new Set<number>();
   const childOf = (c: ItemX) => its.map((a, k) => [a, k] as const).filter(([a, k]) => a.kind === 'acessorio' && !used.has(k) && (a.of === c.site_id || (!a.of && a.key?.startsWith(`${c.site_id}|`))));
 
   const groups = consolas.map(c => {
     const f = infoOf(c); const qty = Math.max(1, Number(c.qty ?? 1)); const price = Number(c.price) * qty;
-    const head: Row = { img: consoleImg(cat, c.site_id, c.color), title: <>{qty > 1 ? `${qty}× ` : ''}{c.name}</>, sub: [f.cor, f.linux ? f.sistema : f.versao].filter(Boolean).join(' · '), price: eur(price), strong: true };
+    const head: Row = { img: consoleImg(cat, c.site_id, c.color), title: <>{qty > 1 ? `${qty}× ` : ''}{c.name}</>, sub: [f.cor, f.linux ? f.sistema : f.versao].filter(Boolean).join(' · '), price: money(price), strong: true };
     const rows: Row[] = [];
     if (f.linux) {
       if (c.sdx) head.price = eur((Number(c.price) - Number(c.sdx)) * qty);
       if (f.sd) { const pny = /pny/i.test(f.sd); const nm = /kioxia|pny/i.test(f.sd) ? f.sd : `Kioxia ${f.sd}`; rows.push({ sprite: pny ? null : sdSprite(f.sd, false), img: pny ? `${SITE}/img/sd-pny-128.webp` : undefined, title: `microSD ${nm} · com jogos`, price: c.sdx ? `+${eur(Number(c.sdx))}` : 'incluído' }); }
+      else if (fora) rows.push({ badge: '—', title: 'Sem cartão', price: '' });
       if (f.jogos.length) rows.push({ badge: String(f.jogos.length), title: f.jogosTitulo || 'Jogos extra', sub: <span className="text-amber-300">{f.jogos.join(' · ')}</span>, price: 'incluído' });
     } else if (c.opt || (f.opcao && !/^Só a consola/i.test(f.opcao))) {
       const sp = androidSplit(cat, Number(c.price), c.opt, c.pp); const op = optionOf(cat, c.opt);
@@ -42,9 +47,10 @@ export default function Recibo({ o, items, cat }: { o: Order; items: Item[]; cat
       rows.push({ sprite: cap ? sdSprite(cap, true) : null, badge: '⚙', title: `Opção ${oid}${onome ? ' · ' + onome : ''}`, sub: cap ? `microSD ${cap >= 1000 ? '1 TB' : cap + ' GB'} com jogos` : 'Configuração sem cartão', price: eur(sp.opt * qty) });
       if (f.jogos.length) rows.push({ badge: String(f.jogos.length), title: f.jogosTitulo || 'Jogos à escolha', sub: <span className="text-amber-300">{f.jogos.join(' · ')}</span>, price: 'incluído' });
     }
+    else if (fora && c.sd) rows.push({ sprite: sdSprite(c.sd, true), badge: 'SD', title: `microSD ${Number(c.sd) >= 1000 ? '1 TB' : c.sd + ' GB'} Samsung`, price: '' });
     for (const [a, k] of childOf(c)) {
       used.add(k); const aq = Math.max(1, Number(a.qty ?? 1));
-      rows.push({ img: accImg(cat, a.key, a.color), badge: '🎒', title: `${aq > 1 ? aq + '× ' : ''}${a.name.replace(/\s·\s.*$/, '')}${a.color ? ' · ' + a.color : ''}`, price: Number(a.price) ? eur(Number(a.price) * aq) : 'incluído' });
+      rows.push({ img: accImg(cat, a.key, a.color), badge: '🎒', title: `${aq > 1 ? aq + '× ' : ''}${a.name.replace(/\s·\s.*$/, '')}${a.color ? ' · ' + a.color : ''}`, price: Number(a.price) ? eur(Number(a.price) * aq) : fora ? '' : 'incluído' });
     }
     return { head, rows, extra: f.linux ? 'Bolsa + película incluídas' : f.outros.filter(x => !/^Incluído/.test(x)).join(' · ') };
   });
@@ -82,12 +88,12 @@ export default function Recibo({ o, items, cat }: { o: Order; items: Item[]; cat
         </div>))}
       {soltos.length > 0 && (
         <div className={`space-y-2 ${groups.length ? 'border-t border-slate-800 pt-3' : ''}`}>
-          {soltos.map(([a], k) => line({ img: accImg(cat, a.key, a.color), badge: '🎒', title: `${Number(a.qty ?? 1) > 1 ? a.qty + '× ' : ''}${a.name}${a.color ? ' · ' + a.color : ''}`, price: eur(Number(a.price) * Math.max(1, Number(a.qty ?? 1))) }, k))}
+          {soltos.map(([a], k) => line({ img: accImg(cat, a.key, a.color), badge: '🎒', title: `${Number(a.qty ?? 1) > 1 ? a.qty + '× ' : ''}${a.name}${a.color ? ' · ' + a.color : ''}`, price: money(Number(a.price) * Math.max(1, Number(a.qty ?? 1))) }, k))}
         </div>)}
 
       <div className="space-y-1.5 border-t border-slate-800 pt-3 text-[13px]">
-        <div className="flex justify-between text-slate-300"><span>Subtotal ({n} {n === 1 ? 'artigo' : 'artigos'})</span><span>{eur(sub)}</span></div>
-        <div className="flex justify-between text-slate-300"><span>Portes · {shipName(o)}</span><span>{ship === null ? 'a definir' : eur(ship)}</span></div>
+        {!fora && <><div className="flex justify-between text-slate-300"><span>Subtotal ({n} {n === 1 ? 'artigo' : 'artigos'})</span><span>{eur(sub)}</span></div>
+        <div className="flex justify-between text-slate-300"><span>Portes · {shipName(o)}</span><span>{ship === null ? 'a definir' : eur(ship)}</span></div></>}
         <div className="flex justify-between text-lg font-extrabold text-amber-400"><span>Total</span><span>{eur(total)}</span></div>
         {cob ? (
           <div className="mt-2 space-y-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 p-2.5">

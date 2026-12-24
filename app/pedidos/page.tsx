@@ -3,12 +3,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/useSession';
 import { intlPhone, openWa, eur } from '@/lib/shop';
-import { STATUS, NEXT, shipName, waEs, SITE, orderLink, cttLink, statusOf, itemsOf, getPagamento, getLojaPin, lojaLink, matchColor, type Order, type Pagamento } from '@/lib/orders';
+import { STATUS, NEXT, shipName, waEs, SITE, orderLink, cttLink, statusOf, itemsOf, getPagamento, getLojaPin, lojaLink, type Order, type Pagamento } from '@/lib/orders';
 import Login from '../Login';
 import { itemShort } from './ItemCard';
 import Recibo, { Progresso } from './Recibo';
 import { useCatalog } from '@/lib/catalog';
 import ShipCopy from './ShipCopy';
+import NovaVenda from './NovaVenda';
+import { STOCK_OUT, baixaItems, canalName, isCanal } from '@/lib/stock';
 
 const TABS = [
   ['novos', 'Novos', (o: Order) => o.status === 'novo'],
@@ -30,6 +32,7 @@ export default function Pedidos() {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState('');
   const [pin, setPin] = useState('');
+  const [nova, setNova] = useState(false);
   const cat = useCatalog();
 
   const load = useCallback(async () => {
@@ -55,38 +58,26 @@ export default function Pedidos() {
     const { error } = await supabase.from('orders').update(v).eq('id', o.id);
     setMsg(error ? error.message : ok ?? ''); await load(); setBusy('');
   }
-  const setStatus = (o: Order, s: string) => patch(o, { status: s, ...(s === 'pago' && !o.paid_at ? { paid_at: new Date().toISOString() } : {}), ...(s === 'enviado' && !o.shipped_at ? { shipped_at: new Date().toISOString() } : {}) });
+  /** Muda o estado; ao passar de por pagar para pago (ou mais à frente) tira logo o stock. */
+  async function setStatus(o: Order, s: string) {
+    const now = new Date().toISOString();
+    await patch(o, { status: s, ...(s === 'pago' && !o.paid_at ? { paid_at: now } : {}), ...(s === 'enviado' && !o.shipped_at ? { shipped_at: now } : {}) });
+    if (!o.stock_done && !STOCK_OUT.includes(o.status) && STOCK_OUT.includes(s)) await stockOut(o);
+  }
   async function remove(o: Order) {
     if (!window.confirm(`Apagar o pedido ${o.ref} de ${o.name}? Não dá para desfazer.`)) return;
     const { error } = await supabase.from('orders').delete().eq('id', o.id);
     if (error) setMsg(error.message); else await load();
   }
 
-  /** Tira do stock as consolas (unidade da cor certa) e os acessórios do pedido. */
-  async function baixaStock(o: Order) {
-    if (!window.confirm(`Dar baixa do stock dos artigos do pedido ${o.ref}?`)) return;
-    setBusy(o.id); const res: string[] = [];
-    for (const it of itemsOf(o)) {
-      const qty = Math.max(1, Number(it.qty ?? 1));
-      try {
-        if (it.kind === 'consola' && it.site_id) {
-          const { data: m } = await supabase.from('models').select('id').eq('site_id', it.site_id).maybeSingle();
-          if (!m) { res.push(`⚠ ${it.name}: modelo não ligado ao site`); continue; }
-          const { data: cs } = await supabase.from('colors').select('id,name').eq('model_id', m.id);
-          const c = matchColor(it.color, cs ?? []);
-          if (!c) { res.push(`⚠ ${it.name}: cor "${it.color}" não encontrada`); continue; }
-          for (let i = 0; i < qty; i++) { const { error } = await supabase.rpc('sell_unit', { p_color: c.id, p_channel: 'whatsapp', p_version: null }); if (error) throw error; }
-          res.push(`✓ ${it.name} ${c.name}`);
-        } else if (it.kind === 'acessorio' && it.key) {
-          const { error } = await supabase.rpc('accessory_adjust', { p_key: it.key, p_color: it.color ?? '', p_delta: -qty, p_note: `pedido ${o.ref}` });
-          if (error) throw error; res.push(`✓ ${it.name}${it.color ? ' ' + it.color : ''}`);
-        }
-      } catch (e) { res.push(`⚠ ${it.name}: ${(e as Error).message}`); }
-    }
-    const ok = !res.some(r => r.startsWith('⚠'));
-    await supabase.from('orders').update({ stock_done: ok || window.confirm('Houve avisos. Marcar mesmo assim como baixa feita?') }).eq('id', o.id);
-    setMsg(res.join(' · ')); await load(); setBusy('');
+  async function stockOut(o: Order) {
+    setBusy(o.id);
+    const r = await baixaItems(itemsOf(o), o.ref);
+    const feito = r.ok || window.confirm(`${r.log.join('\n')}\n\nHouve avisos. Marcar mesmo assim como baixa feita?`);
+    await supabase.from('orders').update({ stock_done: feito }).eq('id', o.id);
+    setMsg('📦 Stock: ' + r.log.join(' · ')); await load(); setBusy('');
   }
+  const baixaStock = (o: Order) => { if (window.confirm(`Dar baixa do stock dos artigos do pedido ${o.ref}?`)) stockOut(o); };
 
   function wa(o: Order, kind: 'confirmar' | 'pago' | 'enviado' | 'proposta') {
     const first = o.name === 'Cliente' ? '' : o.name.split(' ')[0];
@@ -112,11 +103,13 @@ export default function Pedidos() {
 
   return (
     <>
-      <header className="flex items-end justify-between">
+      <header className="flex flex-wrap items-end justify-between gap-y-2">
         <div><p className="text-xs uppercase tracking-widest text-amber-400">Star Tech</p><h1 className="text-2xl font-bold">Pedidos</h1></div>
-        <a className={`btn mr-auto ml-3 self-center ${pin ? '' : 'pointer-events-none opacity-50'}`} href={pin ? lojaLink(pin) : undefined} target="_blank" rel="noreferrer" title={pin ? 'Montar um pedido no site e enviar ao cliente para confirmar' : 'Falta correr a migração 012 no Supabase'}>➕ Nova proposta</a>
-        <div className="text-right text-xs text-slate-400">Este mês<br /><b className="text-base text-emerald-400">{eur(Math.round(month.total * 100) / 100)}</b> · {month.n} pedido(s)</div>
+        <a className={`btn mr-2 ml-3 self-center ${pin ? '' : 'pointer-events-none opacity-50'}`} href={pin ? lojaLink(pin) : undefined} target="_blank" rel="noreferrer" title={pin ? 'Montar um pedido no site e enviar ao cliente para confirmar' : 'Falta correr a migração 012 no Supabase'}>➕ Nova proposta</a>
+        <button className="btn-ghost mr-2 self-center" onClick={() => setNova(true)}>➕ Venda</button>
+        <div className="ml-auto text-right text-xs text-slate-400">Este mês<br /><b className="text-base text-emerald-400">{eur(Math.round(month.total * 100) / 100)}</b> · {month.n} pedido(s)</div>
       </header>
+      {nova && <NovaVenda onClose={() => setNova(false)} onSaved={async (id: string, m: string) => { setNova(false); await load(); setTab('todos'); setOpen(id); setMsg(m); }} />}
       <input className="input mt-3" placeholder="Pesquisar nome, referência, telemóvel…" value={q} onChange={e => setQ(e.target.value)} />
       <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
         {TABS.map(([id, label]) => (
@@ -134,7 +127,7 @@ export default function Pedidos() {
                 <div className="min-w-0">
                   <p className="font-semibold leading-tight">{o.preorder && <span className="chip mr-1 bg-amber-400 text-slate-950">pré-reserva</span>}{o.name}</p>
                   <p className="text-sm text-slate-300">{its.filter(i => i.kind === 'consola').map(itemShort).join(' + ') || its.map(i => i.name).join(' + ')}</p>
-                  <p className="text-xs text-slate-500">{o.ref} · {when} · {o.source === 'site' ? 'site' : o.source === 'proposta' ? 'proposta' : 'loja'}</p>
+                  <p className="text-xs text-slate-500">{o.ref} · {when} · {canalName(o.source)}</p>
                 </div>
                 <div className="text-right"><span className={`chip ${st.tone}`}>{st.label}</span>{o.total !== null && <p className="mt-1 font-bold text-amber-300">{eur(Number(o.total))}</p>}</div>
               </button>
@@ -143,25 +136,25 @@ export default function Pedidos() {
                   <Progresso o={o} />
                   <Recibo o={o} items={its} cat={cat} />
                   <div className="space-y-1 rounded-lg bg-slate-950 p-3 text-sm">
-                    <p><b>{o.name}</b> · <a className="underline" href={`tel:${o.phone}`}>{o.phone}</a>{o.email ? <> · <a className="underline" href={`mailto:${o.email}?subject=${encodeURIComponent('Pedido ' + o.ref + ' · Star Tech')}`}>{o.email}</a></> : null}</p>
-                    {(o.ship_method ?? o.delivery) === 'maos_faro' ? <p className="text-slate-300">🤝 Entrega em mãos em Faro (combinar dia e local)</p> : o.address && <p className="text-slate-300">📍 {o.address}</p>}
+                    <p><b>{o.name}</b>{o.phone ? <> · <a className="underline" href={`tel:${o.phone}`}>{o.phone}</a></> : null}{o.email ? <> · <a className="underline" href={`mailto:${o.email}?subject=${encodeURIComponent('Pedido ' + o.ref + ' · Star Tech')}`}>{o.email}</a></> : null}</p>
+                    {isCanal(o.source) ? <p className="text-slate-300">Venda {canalName(o.source)}</p> : (o.ship_method ?? o.delivery) === 'maos_faro' ? <p className="text-slate-300">🤝 Entrega em mãos em Faro (combinar dia e local)</p> : o.address && <p className="text-slate-300">📍 {o.address}</p>}
                     {o.confirmed_at && <p className="text-emerald-300">✓ Confirmado pelo cliente no site a {new Date(o.confirmed_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })}</p>}
-                    {orderLink(o) && <p className="text-xs text-slate-400">🔗 <a className="underline" href={orderLink(o)} target="_blank" rel="noreferrer">Página do pedido para o cliente</a></p>}
+                    {!isCanal(o.source) && orderLink(o) && <p className="text-xs text-slate-400">🔗 <a className="underline" href={orderLink(o)} target="_blank" rel="noreferrer">Página do pedido para o cliente</a></p>}
                     {o.notes && <p className="mt-1 rounded-lg bg-slate-900 p-2 text-slate-300">💬 {o.notes}</p>}
                     {(o.ship_method ?? o.delivery) !== 'maos_faro' && <div className="pt-2"><TrackBox o={o} save={(t: string) => patch(o, { tracking: t || null }, 'Código CTT guardado.')} /></div>}
                   </div>
                   {NEXT[o.status] && <button className={`w-full rounded-xl py-3 font-bold ${NEXT[o.status] === 'entregue' ? 'bg-emerald-400 text-emerald-950' : 'bg-amber-400 text-slate-950'}`} disabled={busy === o.id} onClick={() => setStatus(o, (o.ship_method ?? o.delivery) === 'maos_faro' && NEXT[o.status] === 'enviado' ? 'entregue' : NEXT[o.status])}>{NEXT[o.status] === 'entregue' || ((o.ship_method ?? o.delivery) === 'maos_faro' && NEXT[o.status] === 'enviado') ? 'Marcar como Entregue' : `→ ${statusOf(NEXT[o.status]).label}`}</button>}
                   <ShipCopy o={o} />
                   <div className="flex flex-wrap gap-2">
-                    {pin && o.public_token && <a className="btn-ghost" href={lojaLink(pin, o.public_token)} target="_blank" rel="noreferrer">✏️ Alterar no site</a>}
+                    {pin && o.public_token && !isCanal(o.source) && <a className="btn-ghost" href={lojaLink(pin, o.public_token)} target="_blank" rel="noreferrer">✏️ Alterar no site</a>}
                     {o.status === 'proposta' && <button className="btn" onClick={() => wa(o, 'proposta')}>WhatsApp · enviar proposta</button>}
                     {o.status === 'proposta' && orderLink(o) && <button className="btn-ghost" onClick={() => { navigator.clipboard.writeText(orderLink(o)).then(() => setMsg('Link da proposta copiado.')); }}>Copiar link</button>}
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  {!isCanal(o.source) && <div className="flex flex-wrap gap-2">
                     <button className="btn" onClick={() => wa(o, 'confirmar')}>WhatsApp · confirmar</button>
                     <button className="btn-ghost" onClick={() => wa(o, 'pago')}>· pago</button>
                     <button className="btn-ghost" onClick={() => wa(o, 'enviado')}>· enviado</button>
-                  </div>
+                  </div>}
                   <div className="flex flex-wrap items-center gap-2">
                     <select className="input !w-auto" value={o.status} disabled={busy === o.id} onChange={e => setStatus(o, e.target.value)}>
                       {STATUS.map(s2 => <option key={s2.id} value={s2.id}>{s2.label}</option>)}
