@@ -2,8 +2,8 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { eur } from '@/lib/shop';
-import type { Item } from '@/lib/orders';
-import { CANAIS, baixaItems } from '@/lib/stock';
+import { itemsOf, matchColor, type Item, type Order } from '@/lib/orders';
+import { CANAIS, baixaItems, devolveItems, isCanal } from '@/lib/stock';
 
 type M = { id: string; name: string; system: 'linux' | 'android'; site_id: string };
 type V = { id: string; model_id: string; label: string };
@@ -20,7 +20,9 @@ const num = (s: string) => Number(s.replace(/\s|€/g, '').replace(',', '.'));
 const hoje = () => new Date().toLocaleDateString('sv-SE');
 
 /** Venda já feita fora do site (Vinted, Wallapop, em mãos…): fica logo paga, sai do stock e passa para a folha. */
-export default function NovaVenda({ onClose, onSaved }: { onClose: () => void; onSaved: (id: string, msg: string) => void }) {
+export default function NovaVenda({ onClose, onSaved, edit }: { onClose: () => void; onSaved: (id: string, msg: string) => void; edit?: Order }) {
+  const doSite = !!edit && !isCanal(edit.source);
+  const [ready, setReady] = useState(!edit);
   const [models, setModels] = useState<M[]>([]);
   const [vers, setVers] = useState<V[]>([]);
   const [cols, setCols] = useState<C[]>([]);
@@ -46,8 +48,47 @@ export default function NovaVenda({ onClose, onSaved }: { onClose: () => void; o
       setUnits((u.data ?? []) as { color_id: string }[]);
       setAccs(((a.data ?? []) as Acc[]).filter(x => !x.key.startsWith('sd|') && !x.key.endsWith('|bolsa-incluida')));
       setAccStock((s.data ?? []) as AccStock[]);
+      if (edit) preencher((m.data ?? []) as M[], (v.data ?? []) as V[], (c.data ?? []) as C[]);
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** Editar: põe no formulário o que a venda já tem. */
+  function preencher(ms: M[], vs: V[], cs: C[]) {
+    const items = itemsOf(edit!) as (Item & Record<string, string>)[];
+    const usadas = new Set<Item>();
+    setLines(items.filter(i => i.kind === 'consola').map(i => {
+      const m = ms.find(x => x.site_id === i.site_id);
+      const color = m && matchColor(i.color, cs.filter(c => c.model_id === m.id));
+      const bag = items.find(a => a.kind === 'acessorio' && a.key === `${i.site_id}|bolsa` && !usadas.has(a));
+      if (bag) usadas.add(bag);
+      return {
+        model: m?.id ?? '', color: color?.id ?? '', qty: Number(i.qty ?? 1), bag: !!bag,
+        ver: vs.find(v => v.model_id === m?.id && v.label.toLowerCase() === String(i.v ?? '').toLowerCase())?.id ?? '',
+        sd: m?.system === 'linux' ? String(i.sdk ?? i.cap ?? '') : String(i.sd ?? ''),
+      };
+    }));
+    setExtras(items.filter(i => i.kind === 'acessorio' && i.key && !usadas.has(i)).map(i => ({ key: i.key!, color: i.color ?? '', qty: Number(i.qty ?? 1) })));
+    const virgula = (n: number | null) => String(n ?? 0).replace('.', ',');
+    setF({ canal: edit!.source, name: edit!.name, date: (edit!.paid_at ?? edit!.created_at).slice(0, 10), total: virgula(edit!.total), portes: virgula(edit!.ship_cost), tracking: edit!.tracking ?? '', notes: edit!.notes ?? '' });
+    setReady(true);
+  }
+
+  /** Mantém o que não mudou (preço e descrição) para os recibos dos pedidos do site continuarem certos. */
+  function comOriginais(novos: (Item & Record<string, unknown>)[]) {
+    if (!edit) return novos;
+    const antigos = itemsOf(edit) as (Item & Record<string, unknown>)[];
+    const livres = new Set(antigos);
+    return novos.map(n => {
+      const mesmo = (o: Record<string, unknown>) => o.kind === n.kind && (n.kind === 'consola' ? o.site_id === n.site_id : o.key === n.key);
+      const o = [...livres].find(mesmo) ?? (n.kind === 'consola' ? [...livres].find(x => x.kind === 'consola') : undefined);
+      if (!o) return n;
+      livres.delete(o);
+      const igual = mesmo(o) && String(o.color ?? '').toLowerCase() === String(n.color ?? '').toLowerCase()
+        && String(o.sdk ?? o.cap ?? '') === String(n.sdk ?? n.cap ?? '') && String(o.sd ?? '') === String(n.sd ?? '') && (!n.v || o.v === n.v);
+      return igual ? { ...o, qty: n.qty } : { ...n, price: Number(o.price ?? 0) };
+    });
+  }
 
   const setLine = (i: number, v: Partial<ConsoleLine>) => setLines(lines.map((l, k) => (k === i ? { ...l, ...v } : l)));
   const setExtra = (i: number, v: Partial<AccLine>) => setExtras(extras.map((l, k) => (k === i ? { ...l, ...v } : l)));
@@ -60,6 +101,7 @@ export default function NovaVenda({ onClose, onSaved }: { onClose: () => void; o
     const acc = extras.filter(e => e.key);
     if (!used.length && !acc.length) return setMsg('Junta pelo menos um artigo.');
     if (!(total > 0)) return setMsg('Indica o valor total que recebeste.');
+    if (used.length !== lines.filter(l => l.model || l.color).length) return setMsg('Há uma consola por escolher.');
     if (Number.isNaN(portes)) return setMsg('Os portes têm de ser um número.');
     const items: (Item & Record<string, unknown>)[] = [];
     for (const l of used) {
@@ -84,6 +126,7 @@ export default function NovaVenda({ onClose, onSaved }: { onClose: () => void; o
       items.push({ kind: 'acessorio', key: a.key, name: a.name, color: e.color, price: 0, qty: e.qty });
     }
     setBusy(true);
+    if (edit) return guardarEdicao(comOriginais(items), total, portes);
     const ref = 'ST-' + crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
     const canalLabel = CANAIS.find(c => c[0] === f.canal)![1];
     const nome = f.name.trim() || `Cliente ${canalLabel}`;
@@ -104,16 +147,41 @@ export default function NovaVenda({ onClose, onSaved }: { onClose: () => void; o
     onSaved(data.id, (r.ok ? '✓ Venda registada. Stock: ' : '⚠ Venda registada, mas confirma o stock: ') + r.log.join(' · '));
   }
 
+  async function guardarEdicao(items: (Item & Record<string, unknown>)[], total: number, portes: number) {
+    const o = edit!;
+    const log: string[] = [];
+    // primeiro devolve o que estava, depois tira o novo
+    if (o.stock_done) log.push(...(await devolveItems(itemsOf(o), o.ref)).log);
+    const n = items.filter(i => i.kind === 'consola').reduce((t, i) => t + Number(i.qty ?? 1), 0);
+    const { error } = await supabase.from('orders').update({
+      name: f.name.trim() || o.name, source: f.canal, items, model_name: items[0].name + (n > 1 ? ` +${n - 1}` : ''),
+      total, subtotal: doSite ? Math.round((total - portes) * 100) / 100 : total, ship_cost: portes,
+      notes: f.notes.trim() || null, tracking: f.tracking.replace(/\s+/g, '').toUpperCase() || null,
+    }).eq('id', o.id);
+    if (error) {
+      if (o.stock_done) await baixaItems(itemsOf(o), o.ref);
+      setBusy(false); return setMsg(error.message);
+    }
+    let ok = true;
+    if (o.stock_done) {
+      const r = await baixaItems(items, o.ref);
+      ok = r.ok; log.push(...r.log);
+      await supabase.from('orders').update({ stock_done: ok }).eq('id', o.id);
+    }
+    setBusy(false);
+    onSaved(o.id, (ok ? '✓ Venda alterada.' : '⚠ Venda alterada, mas confirma o stock.') + (log.length ? ' Stock: ' + log.join(' · ') : ''));
+  }
+
   const select = 'input';
   return (
     <div className="card mt-3 space-y-3 border-amber-400/60">
-      <div className="flex items-center justify-between"><h2 className="text-lg font-bold">Registar venda</h2><button className="text-sm text-slate-400" onClick={onClose}>Fechar</button></div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex items-center justify-between"><h2 className="text-lg font-bold">{edit ? `Editar ${edit.ref}` : 'Registar venda'}</h2><button className="text-sm text-slate-400" onClick={onClose}>Fechar</button></div>
+      {!doSite && <div className="flex flex-wrap gap-2">
         {CANAIS.map(([id, label]) => <button key={id} onClick={() => setF({ ...f, canal: id })} className={`chip ${f.canal === id ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-200'}`}>{label}</button>)}
-      </div>
+      </div>}
       <div className="grid gap-2 sm:grid-cols-2">
         <input className="input" placeholder="Nome ou utilizador (opcional)" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
-        <input className="input" type="date" value={f.date} max={hoje()} onChange={e => setF({ ...f, date: e.target.value })} />
+        {!edit && <input className="input" type="date" value={f.date} max={hoje()} onChange={e => setF({ ...f, date: e.target.value })} />}
       </div>
 
       {lines.map((l, i) => {
@@ -173,14 +241,14 @@ export default function NovaVenda({ onClose, onSaved }: { onClose: () => void; o
         </div>))}
 
       <div className="grid gap-2 sm:grid-cols-2">
-        <label className="text-sm text-slate-400">Total recebido (€)<input className="input" inputMode="decimal" value={f.total} onChange={e => setF({ ...f, total: e.target.value })} /></label>
-        <label className="text-sm text-slate-400">Portes que pagaste (€)<input className="input" inputMode="decimal" value={f.portes} onChange={e => setF({ ...f, portes: e.target.value })} /></label>
+        <label className="text-sm text-slate-400">{doSite ? 'Total do pedido (€)' : 'Total recebido (€)'}<input className="input" inputMode="decimal" value={f.total} onChange={e => setF({ ...f, total: e.target.value })} /></label>
+        <label className="text-sm text-slate-400">{doSite ? 'Portes (€)' : 'Portes que pagaste (€)'}<input className="input" inputMode="decimal" value={f.portes} onChange={e => setF({ ...f, portes: e.target.value })} /></label>
         <input className="input" placeholder="Código de envio (opcional)" value={f.tracking} onChange={e => setF({ ...f, tracking: e.target.value })} />
         <input className="input" placeholder="Notas (opcional)" value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} />
       </div>
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-slate-400">{num(f.total) > 0 ? <>Recebido <b className="text-amber-300">{eur(num(f.total))}</b></> : 'Fica logo como paga e sai do stock.'}</p>
-        <button className="btn" disabled={busy} onClick={save}>{busy ? 'A registar…' : 'Registar venda'}</button>
+        <p className="text-sm text-slate-400">{num(f.total) > 0 ? <>Recebido <b className="text-amber-300">{eur(num(f.total))}</b></> : edit ? '' : 'Fica logo como paga e sai do stock.'}</p>
+        <button className="btn" disabled={busy || !ready} onClick={save}>{busy ? 'A guardar…' : edit ? 'Guardar alterações' : 'Registar venda'}</button>
       </div>
       {msg && <p className="text-sm text-amber-200">{msg}</p>}
     </div>);

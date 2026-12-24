@@ -10,7 +10,7 @@ import Recibo, { Progresso } from './Recibo';
 import { useCatalog } from '@/lib/catalog';
 import ShipCopy from './ShipCopy';
 import NovaVenda from './NovaVenda';
-import { STOCK_OUT, baixaItems, canalName, isCanal } from '@/lib/stock';
+import { STOCK_OUT, baixaItems, canalName, devolveItems, isCanal } from '@/lib/stock';
 
 const TABS = [
   ['novos', 'Novos', (o: Order) => o.status === 'novo'],
@@ -33,6 +33,7 @@ export default function Pedidos() {
   const [busy, setBusy] = useState('');
   const [pin, setPin] = useState('');
   const [nova, setNova] = useState(false);
+  const [editar, setEditar] = useState('');
   const cat = useCatalog();
 
   const load = useCallback(async () => {
@@ -53,6 +54,8 @@ export default function Pedidos() {
     return { n: L.length, total: L.reduce((t, o) => t + Number(o.total ?? 0), 0) };
   }, [orders]);
 
+  const porEnviar = orders.filter(o => ['pago', 'a_configurar'].includes(o.status)).length;
+
   async function patch(o: Order, v: Partial<Order>, ok?: string) {
     setBusy(o.id); setMsg('');
     const { error } = await supabase.from('orders').update(v).eq('id', o.id);
@@ -60,11 +63,19 @@ export default function Pedidos() {
   }
   /** Muda o estado; ao passar de por pagar para pago (ou mais à frente) tira logo o stock. */
   async function setStatus(o: Order, s: string) {
+    if (s === 'cancelado') return anular(o);
     const now = new Date().toISOString();
     await patch(o, { status: s, ...(s === 'pago' && !o.paid_at ? { paid_at: now } : {}), ...(s === 'enviado' && !o.shipped_at ? { shipped_at: now } : {}) });
     if (!o.stock_done && !STOCK_OUT.includes(o.status) && STOCK_OUT.includes(s)) await stockOut(o);
   }
+  async function anular(o: Order) {
+    if (!window.confirm(`Anular ${o.ref} de ${o.name}?${o.stock_done ? ' Os artigos voltam ao stock.' : ''}`)) return;
+    setBusy(o.id);
+    const r = o.stock_done ? await devolveItems(itemsOf(o), o.ref) : null;
+    await patch(o, { status: 'cancelado', stock_done: false }, r ? `Venda anulada. Stock: ${r.log.join(' · ')}` : 'Venda anulada.');
+  }
   async function remove(o: Order) {
+    if (o.stock_done) { window.alert('Este pedido já saiu do stock. Carrega primeiro em "Anular venda" (devolve o stock e avisa a folha).'); return; }
     if (!window.confirm(`Apagar o pedido ${o.ref} de ${o.name}? Não dá para desfazer.`)) return;
     const { error } = await supabase.from('orders').delete().eq('id', o.id);
     if (error) setMsg(error.message); else await load();
@@ -107,6 +118,7 @@ export default function Pedidos() {
         <div><p className="text-xs uppercase tracking-widest text-amber-400">Star Tech</p><h1 className="text-2xl font-bold">Pedidos</h1></div>
         <a className={`btn mr-2 ml-3 self-center ${pin ? '' : 'pointer-events-none opacity-50'}`} href={pin ? lojaLink(pin) : undefined} target="_blank" rel="noreferrer" title={pin ? 'Montar um pedido no site e enviar ao cliente para confirmar' : 'Falta correr a migração 012 no Supabase'}>➕ Nova proposta</a>
         <button className="btn-ghost mr-2 self-center" onClick={() => setNova(true)}>➕ Venda</button>
+        <a className="btn-ghost mr-2 self-center" href="/enviar/">📮 Por enviar{porEnviar ? ` · ${porEnviar}` : ''}</a>
         <div className="ml-auto text-right text-xs text-slate-400">Este mês<br /><b className="text-base text-emerald-400">{eur(Math.round(month.total * 100) / 100)}</b> · {month.n} pedido(s)</div>
       </header>
       {nova && <NovaVenda onClose={() => setNova(false)} onSaved={async (id: string, m: string) => { setNova(false); await load(); setTab('todos'); setOpen(id); setMsg(m); }} />}
@@ -133,6 +145,7 @@ export default function Pedidos() {
               </button>
               {isOpen && (
                 <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
+                  {editar === o.id && <NovaVenda edit={o} onClose={() => setEditar('')} onSaved={async (_: string, m: string) => { setEditar(''); await load(); setMsg(m); }} />}
                   <Progresso o={o} />
                   <Recibo o={o} items={its} cat={cat} />
                   <div className="space-y-1 rounded-lg bg-slate-950 p-3 text-sm">
@@ -164,6 +177,8 @@ export default function Pedidos() {
                   <div className="flex flex-wrap items-center gap-2">
                     {o.stock_done ? <span className="chip bg-emerald-900 text-emerald-300">✓ stock atualizado</span>
                       : <button className="btn-ghost" disabled={busy === o.id} onClick={() => baixaStock(o)}>📦 Dar baixa do stock</button>}
+                    {o.status !== 'cancelado' && <button className="btn-ghost" onClick={() => setEditar(editar === o.id ? '' : o.id)}>✎ Editar</button>}
+                    {o.status !== 'cancelado' && <button className="btn-ghost text-red-300" disabled={busy === o.id} onClick={() => anular(o)}>Anular venda</button>}
                     <button className="ml-auto text-xs text-red-400" onClick={() => remove(o)}>Apagar</button>
                   </div>
                 </div>)}

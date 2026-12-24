@@ -10,7 +10,7 @@ import { Gallery } from '../Gallery';
 
 type Color = { id: string; name: string; note: string | null };
 type Unit = { id: string; color_id: string; version_id: string | null };
-type Info = { name: string; brand: string; system: 'linux' | 'android'; image_path: string | null; games_url: string | null; games_extra: number | null; restock_eta: string | null };
+type Info = { name: string; brand: string; system: 'linux' | 'android'; image_path: string | null; games_url: string | null; games_extra: number | null; restock_eta: string | null; site_id: string | null };
 const CHANNELS = [['olx', 'OLX'], ['wallapop', 'Wallapop'], ['vinted', 'Vinted'], ['marketplace', 'Marketplace'], ['whatsapp', 'WhatsApp']] as const;
 
 function ModelDetail() {
@@ -25,6 +25,7 @@ function ModelDetail() {
   const [gamesUrl, setGamesUrl] = useState('');
   const [extra, setExtra] = useState('');
   const [restock, setRestock] = useState('');
+  const [promo, setPromo] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -34,13 +35,18 @@ function ModelDetail() {
   const load = useCallback(async () => {
     if (!id) return;
     const [m, c, v, u] = await Promise.all([
-      supabase.from('models').select('name,brand,system,image_path,games_url,games_extra,restock_eta').eq('id', id).single(),
+      supabase.from('models').select('name,brand,system,image_path,games_url,games_extra,restock_eta,site_id').eq('id', id).single(),
       supabase.from('colors').select('id,name,note').eq('model_id', id).order('name'),
       supabase.from('model_versions').select('*').eq('model_id', id).order('sort'),
       supabase.from('units').select('id,color_id,version_id').eq('model_id', id).eq('status', 'available'),
     ]);
     setLoadError(m.error?.message ?? '');
     if (m.data) { setInfo(m.data as Info); setGamesUrl(m.data.games_url ?? ''); setExtra(m.data.games_extra?.toString() ?? ''); setRestock(m.data.restock_eta ?? ''); }
+    const sid = (m.data as Info | null)?.site_id;
+    if (sid) {
+      const p = await supabase.from('settings').select('value').eq('key', 'promos').maybeSingle();
+      setPromo(String((p.data?.value as Record<string, number> | undefined)?.[sid] ?? '').replace('.', ','));
+    }
     setColors((c.data ?? []) as Color[]); setVersions((v.data ?? []) as Version[]); setUnits((u.data ?? []) as Unit[]);
     setVersion(prev => prev || v.data?.[0]?.id || '');
   }, [id]);
@@ -92,6 +98,18 @@ function ModelDetail() {
     setBusy(true);
     const { error } = await supabase.from('models').update({ games_url: gamesUrl.trim() || null, restock_eta: restock.trim() || null }).eq('id', id);
     setMsg(error ? error.message : 'Dados do anúncio guardados.'); setBusy(false);
+  }
+
+  async function savePromo(valor: string) {
+    const off = Number(valor.replace(',', '.')) || 0;
+    if (off < 0) return setMsg('O desconto tem de ser positivo.');
+    setBusy(true);
+    const atual = await supabase.from('settings').select('value').eq('key', 'promos').maybeSingle();
+    const promos = { ...((atual.data?.value as Record<string, number>) ?? {}) };
+    if (off) promos[info!.site_id!] = off; else delete promos[info!.site_id!];
+    const { error } = atual.error ? atual : await supabase.from('settings').upsert({ key: 'promos', value: promos });
+    setPromo(off ? String(off).replace('.', ',') : '');
+    setMsg(error ? error.message : off ? `Promoção ativa: −${off} € no site.` : 'Promoção terminada.'); setBusy(false);
   }
 
   if (loading) return <p className="mt-16 text-center text-slate-400">A carregar…</p>;
@@ -157,6 +175,15 @@ function ModelDetail() {
       </ul>
 
       <Gallery modelId={id} />
+
+      {info?.site_id && <div className="card mt-4 space-y-2">
+        <p className="font-medium">Promoção para escoar stock {promo && <span className="chip bg-emerald-500 text-slate-950">ativa</span>}</p>
+        <label className="text-sm text-slate-400">Desconto em € sobre o preço da consola
+          <input className="input" inputMode="decimal" value={promo} onChange={e => setPromo(e.target.value)} placeholder="Sem promoção" /></label>
+        <p className="text-xs text-slate-500">O site mostra o preço já com desconto. Acaba sozinha quando o stock chega a zero.</p>
+        <div className="flex gap-2"><button className="btn" disabled={busy} onClick={() => savePromo(promo)}>Guardar</button>
+          <button className="btn-ghost" disabled={busy} onClick={() => savePromo('')}>Terminar</button></div>
+      </div>}
 
       <details className="card mt-4">
         <summary className="cursor-pointer font-medium">Dados para os anúncios</summary>
