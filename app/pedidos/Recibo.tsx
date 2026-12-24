@@ -36,7 +36,7 @@ export default function Recibo({ o, items, cat }: { o: Order; items: Item[]; cat
     const rows: Row[] = [];
     if (f.linux) {
       if (c.sdx) head.price = eur((Number(c.price) - Number(c.sdx)) * qty);
-      if (f.sd) { const pny = /pny/i.test(f.sd); const nm = /kioxia|pny/i.test(f.sd) ? f.sd : `Kioxia ${f.sd}`; rows.push({ sprite: pny ? null : sdSprite(f.sd, false), img: pny ? `${SITE}/img/sd-pny-128.webp` : undefined, title: `microSD ${nm} · com jogos`, price: c.sdx ? `+${eur(Number(c.sdx))}` : 'incluído' }); }
+      if (f.sd) { const pny = /pny/i.test(f.sd); const nm = /kioxia|pny/i.test(f.sd) ? f.sd : `Kioxia ${f.sd}`; const cap = String(f.sd).replace(/\D/g, ''); const sk = (c as ItemX & { sdk?: string }).sdk || (pny ? 'pny-128' : ['64', '128'].includes(cap) ? `kioxia-${cap}` : ''); rows.push({ sprite: sk ? null : sdSprite(f.sd, false), img: sk ? `${SITE}/img/sd-${sk}.webp` : undefined, title: `microSD ${nm} · com jogos`, price: c.sdx ? `+${eur(Number(c.sdx))}` : 'incluído' }); }
       else if (fora) rows.push({ badge: '—', title: 'Sem cartão', price: '' });
       if (f.jogos.length) rows.push({ badge: String(f.jogos.length), title: f.jogosTitulo || 'Jogos extra', sub: <span className="text-amber-300">{f.jogos.join(' · ')}</span>, price: 'incluído' });
     } else if (c.opt || (f.opcao && !/^Só a consola/i.test(f.opcao))) {
