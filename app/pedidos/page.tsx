@@ -10,7 +10,7 @@ import Recibo, { Progresso } from './Recibo';
 import { useCatalog } from '@/lib/catalog';
 import ShipCopy from './ShipCopy';
 import NovaVenda from './NovaVenda';
-import { STOCK_OUT, baixaItems, canalName, devolveItems, isCanal, liquido, platMeta } from '@/lib/stock';
+import { STOCK_OUT, aReceber, baixaItems, canalName, devolveItems, isCanal, liquido, platMeta } from '@/lib/stock';
 
 const TABS = [
   ['novos', 'Novos', (o: Order) => o.status === 'novo'],
@@ -19,6 +19,7 @@ const TABS = [
   ['enviados', 'Enviados', (o: Order) => o.status === 'enviado'],
   ['entregues', 'Entregues', (o: Order) => o.status === 'entregue'],
   ['cancelados', 'Cancelados', (o: Order) => o.status === 'cancelado'],
+  ['receber', 'A receber', (o: Order) => aReceber(o)],
   ['todos', 'Todos', () => true],
 ] as const;
 
@@ -119,7 +120,8 @@ export default function Pedidos() {
         <a className={`btn mr-2 ml-3 self-center ${pin ? '' : 'pointer-events-none opacity-50'}`} href={pin ? lojaLink(pin) : undefined} target="_blank" rel="noreferrer" title={pin ? 'Montar um pedido no site e enviar ao cliente para confirmar' : 'Falta correr a migração 012 no Supabase'}>➕ Nova proposta</a>
         <button className="btn mr-2 self-center" onClick={() => setNova(true)}>➕ Venda Vinted / Wallapop</button>
         <a className="btn-ghost mr-2 self-center" href="/enviar/">📮 Por enviar{porEnviar ? ` · ${porEnviar}` : ''}</a>
-        <div className="ml-auto text-right text-xs text-slate-400">Este mês<br /><b className="text-base text-emerald-400">{eur(Math.round(month.total * 100) / 100)}</b> · {month.n} pedido(s)</div>
+        <div className="ml-auto text-right text-xs text-slate-400">Este mês<br /><b className="text-base text-emerald-400">{eur(Math.round(month.total * 100) / 100)}</b> · {month.n} pedido(s)
+          {(() => { const r = orders.filter(aReceber); return r.length ? <><br /><button className="underline decoration-dotted" onClick={() => setTab('receber')} title="Vendas Vinted/Wallapop ainda não concluídas: a plataforma só liberta o dinheiro no fim">A receber <b className="text-amber-300">{eur(Math.round(r.reduce((t, o) => t + liquido(o), 0) * 100) / 100)}</b> · {r.length}</button></> : null; })()}</div>
       </header>
       {nova && <NovaVenda onClose={() => setNova(false)} onSaved={async (id: string, m: string) => { setNova(false); await load(); setTab('todos'); setOpen(id); setMsg(m); }} />}
       <input className="input mt-3" placeholder="Pesquisar nome, referência, telemóvel…" value={q} onChange={e => setQ(e.target.value)} />
@@ -127,7 +129,7 @@ export default function Pedidos() {
         {TABS.map(([id, label]) => (
           <button key={id} onClick={() => setTab(id)} className={`chip whitespace-nowrap ${tab === id ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-200'}`}>{label}{counts[id] ? ` · ${counts[id]}` : ''}</button>))}
       </div>
-      {msg && <p className="mt-3 rounded-lg bg-slate-900 p-2 text-sm text-amber-200">{msg}</p>}
+      {msg && <p className="mt-3 whitespace-pre-line rounded-lg bg-slate-900 p-2 text-sm text-amber-200">{msg}</p>}
       {shown.length === 0 && <p className="mt-8 text-center text-slate-400">Sem pedidos aqui.</p>}
       <ul className="mt-4 space-y-3">
         {shown.map(o => {
@@ -151,6 +153,7 @@ export default function Pedidos() {
                   <div className="space-y-1 rounded-lg bg-slate-950 p-3 text-sm">
                     <p><b>{o.name}</b>{o.phone ? <> · <a className="underline" href={`tel:${o.phone}`}>{o.phone}</a></> : null}{o.email ? <> · <a className="underline" href={`mailto:${o.email}?subject=${encodeURIComponent('Pedido ' + o.ref + ' · Star Tech')}`}>{o.email}</a></> : null}</p>
                     {isCanal(o.source) ? <p className="text-slate-300">Venda {canalName(o.source)}{platMeta(o).user ? ` · ${platMeta(o).user}` : ''}{platMeta(o).pref ? ` · nº ${platMeta(o).pref}` : ''}<br /><span className="text-xs text-slate-400">Venda {eur(Number(o.total ?? 0))}{platMeta(o).fee ? ` − taxa ${eur(platMeta(o).fee!)}` : ''}{Number(o.ship_cost ?? 0) > 0 ? ` − portes ${eur(Number(o.ship_cost))}` : ''} · ficaste com <b className="text-amber-300">{eur(liquido(o))}</b></span></p> : (o.ship_method ?? o.delivery) === 'maos_faro' ? <p className="text-slate-300">🤝 Entrega em mãos em Faro (combinar dia e local)</p> : o.address && <p className="text-slate-300">📍 {o.address}</p>}
+                    {o.profit != null && <p className="text-xs text-slate-400">💰 Lucro <b className={Number(o.profit) >= 0 ? 'text-emerald-400' : 'text-red-400'}>{eur(Number(o.profit))}</b>{Number(o.total) > 0 ? ` · margem ${Math.round(Number(o.profit) / Number(o.total) * 100)}%` : ''}{o.cost != null ? ` · custo dos artigos ${eur(Number(o.cost))}` : ''} <span className="text-slate-600">(da folha)</span></p>}
                     {o.confirmed_at && <p className="text-emerald-300">✓ Confirmado pelo cliente no site a {new Date(o.confirmed_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })}</p>}
                     {!isCanal(o.source) && orderLink(o) && <p className="text-xs text-slate-400">🔗 <a className="underline" href={orderLink(o)} target="_blank" rel="noreferrer">Página do pedido para o cliente</a></p>}
                     {o.notes && <p className="mt-1 rounded-lg bg-slate-900 p-2 text-slate-300">💬 {o.notes}</p>}

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { eur } from '@/lib/shop';
 import { itemsOf, matchColor, type Item, type Order } from '@/lib/orders';
-import { CANAIS, baixaItems, devolveItems, isCanal, platExtras, platMeta } from '@/lib/stock';
+import { CANAIS, anunciosPorOcultar, baixaItems, devolveItems, isCanal, platExtras, platMeta } from '@/lib/stock';
 
 type M = { id: string; name: string; system: 'linux' | 'android'; site_id: string };
 type V = { id: string; model_id: string; label: string };
@@ -148,8 +148,10 @@ export default function NovaVenda({ onClose, onSaved, edit }: { onClose: () => v
     if (error) { setBusy(false); return setMsg(error.message); }
     const r = await baixaItems(items, ref);
     await supabase.from('orders').update({ stock_done: r.ok }).eq('id', data.id);
+    const ocultar = await anunciosPorOcultar([...new Set(items.filter(i => i.kind === 'consola' && i.site_id).map(i => String(i.site_id)))]).catch(() => [] as string[]);
     setBusy(false);
-    onSaved(data.id, (r.ok ? '✓ Venda registada. Stock: ' : '⚠ Venda registada, mas confirma o stock: ') + r.log.join(' · '));
+    onSaved(data.id, (r.ok ? '✓ Venda registada. Stock: ' : '⚠ Venda registada, mas confirma o stock: ') + r.log.join(' · ')
+      + (ocultar.length ? `\n\n📢 Oculta já estes anúncios (ficaram sem stock): ${ocultar.join(' · ')}. Depois marca-os como ocultados em Mais › Anúncios.` : ''));
   }
 
   async function guardarEdicao(items: (Item & Record<string, unknown>)[], total: number, portes: number, fee: number) {

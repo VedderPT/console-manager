@@ -3,7 +3,7 @@ import { supabase } from './supabase';
 export type Item = { kind: 'consola' | 'acessorio'; site_id?: string; key?: string; name: string; desc?: string; color?: string; price: number; qty?: number };
 export type Order = {
   id: string; ref: string; created_at: string; status: string; name: string; phone: string; email: string | null;
-  model_name: string; version_label: string | null; color: string | null; option_code: string | null; extras: string | null;
+  model_name: string; version_label: string | null; color: string | null; option_code: string | null; extras: string | null; cost?: number | null; profit?: number | null;
   total: number | null; subtotal: number | null; ship_cost: number | null; ship_method: string | null; dest: string | null; weight_g: number | null;
   preorder: boolean; delivery: string; payment: string | null; address: string | null; notes: string | null; internal_notes: string | null;
   items: Item[] | null; tracking: string | null; paid_at: string | null; shipped_at: string | null; stock_done: boolean; source: string;

@@ -5,6 +5,7 @@ import { useSession } from '@/lib/useSession';
 import { eur } from '@/lib/shop';
 import { itemsOf, type Order } from '@/lib/orders';
 import Login from '../Login';
+import { aReceber, liquido, platMeta } from '@/lib/stock';
 
 type Sold = { id: string; sold_at: string | null; sold_channel: string | null; models: { name: string } | null; model_versions: { price: number } | null };
 
@@ -68,7 +69,16 @@ export default function Estatisticas() {
     const mes = pagos.filter(o => ym(o.paid_at ?? o.created_at) === mesAtual).reduce((t, o) => t + net(o), 0);
     const cancel = orders.filter(o => o.status === 'cancelado').length;
     const ticket = pagos.length ? total / pagos.length : 0;
-    return { pagos, meses, total, totalAno, porReceber, portes, top, acc: [...acc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8), canais: [...canais.entries()].sort((a, b) => b[1] - a[1]), repetem, topCli, cli: cli.size, fora, anos, mes, cancel, ticket };
+    // quanto ficou por canal no ano escolhido: venda − taxa da plataforma − portes
+    const porCanal = new Map<string, { n: number; venda: number; taxa: number; portes: number; fica: number; lucro: number; comLucro: number }>();
+    doAno.forEach(o => {
+      const c = porCanal.get(o.source) ?? { n: 0, venda: 0, taxa: 0, portes: 0, fica: 0, lucro: 0, comLucro: 0 };
+      c.n++; c.venda += Number(o.total ?? 0); c.taxa += platMeta(o).fee ?? 0; c.portes += Number(o.ship_cost ?? 0); c.fica += liquido(o);
+      const L = (o as Order & { profit?: number | null }).profit; if (L != null) { c.lucro += Number(L); c.comLucro++; }
+      porCanal.set(o.source, c);
+    });
+    const receber = orders.filter(aReceber);
+    return { porCanal: [...porCanal.entries()].sort((a, b) => b[1].fica - a[1].fica), receber: { n: receber.length, v: receber.reduce((t, o) => t + liquido(o), 0) }, pagos, meses, total, totalAno, porReceber, portes, top, acc: [...acc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8), canais: [...canais.entries()].sort((a, b) => b[1] - a[1]), repetem, topCli, cli: cli.size, fora, anos, mes, cancel, ticket };
   }, [orders, sold, ano]);
 
   if (loading) return <p className="mt-16 text-center text-slate-400">A carregar…</p>;
@@ -85,8 +95,10 @@ export default function Estatisticas() {
       <div className="mt-4 grid grid-cols-2 gap-2">
         <K l="Este mês" v={eur(S.mes)} />
         <K l={`Em ${ano}`} v={eur(S.totalAno)} />
+        {S.porCanal.some(([, c]) => c.comLucro) && <K l={`Lucro em ${ano}`} v={eur(Math.round(S.porCanal.reduce((t, [, c]) => t + c.lucro, 0) * 100) / 100)} s={`${S.porCanal.reduce((t, [, c]) => t + c.comLucro, 0)} vendas com lucro calculado na folha`} />}
         <K l="Total (pedidos)" v={eur(S.total)} s={`${S.pagos.length} pedidos pagos · média ${eur(S.ticket)}`} />
         <K l="Por receber" v={eur(S.porReceber)} s="novos, contactados e confirmados" />
+        <K l="A receber (Vinted/Wallapop)" v={eur(Math.round(S.receber.v * 100) / 100)} s={`${S.receber.n} venda(s) ainda não concluída(s)`} />
         <K l="Vendas fora do site" v={eur(S.fora)} s={`${sold.length} unidades marcadas como vendidas`} />
         <K l="Clientes" v={String(S.cli)} s={`${S.repetem.length} voltaram a comprar · ${S.cancel} cancelados`} />
       </div>
@@ -97,6 +109,14 @@ export default function Estatisticas() {
         <Bars rows={S.meses} fmt={eur} />
         <p className="mt-2 text-xs text-slate-500">Portes cobrados (total): {eur(S.portes)}</p>
       </section>
+
+      <section className="card mt-3"><h2 className="mb-1 font-semibold">Quanto ficou por canal · {ano}</h2>
+        <p className="mb-3 text-xs text-slate-500">Venda − taxa da plataforma − portes pagos{S.porCanal.some(([, c]) => c.comLucro) ? '. Lucro = depois do custo dos artigos (vem da folha).' : ''}</p>
+        {S.porCanal.length ? <>
+          <Bars rows={S.porCanal.map(([k, c]) => [CANAL[k] ?? k, Math.round(c.fica * 100) / 100] as [string, number])} fmt={eur} />
+          <ul className="mt-3 space-y-1 text-xs text-slate-400">{S.porCanal.map(([k, c]) => <li key={k} className="flex flex-wrap justify-between gap-x-2"><span className="text-slate-300">{CANAL[k] ?? k} · {c.n} venda{c.n > 1 ? 's' : ''}</span>
+            <span>venda {eur(Math.round(c.venda * 100) / 100)}{c.taxa ? ` − taxas ${eur(Math.round(c.taxa * 100) / 100)}` : ''}{c.portes ? ` − portes ${eur(Math.round(c.portes * 100) / 100)}` : ''} = <b className="text-slate-200">{eur(Math.round(c.fica * 100) / 100)}</b>{c.comLucro ? <> · lucro <b className="text-emerald-400">{eur(Math.round(c.lucro * 100) / 100)}</b>{c.comLucro < c.n ? ` (${c.comLucro}/${c.n})` : ''}</> : null}</span></li>)}</ul>
+        </> : <p className="text-sm text-slate-400">Sem vendas em {ano}.</p>}</section>
 
       <section className="card mt-3"><h2 className="mb-3 font-semibold">Consolas mais vendidas</h2>
         {S.top.length ? <Bars rows={S.top} fmt={n => `${n}×`} /> : <p className="text-sm text-slate-400">Ainda sem vendas registadas.</p>}</section>

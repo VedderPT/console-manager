@@ -108,3 +108,32 @@ export async function devolveItems(items: Item[], ref: string): Promise<{ ok: bo
   }
   return { ok: !log.some(r => r.startsWith('⚠')), log };
 }
+
+
+/** Vinted e Wallapop só libertam o dinheiro quando a venda fica concluída. */
+export const RETEM = ['vinted', 'wallapop'];
+export const aReceber = (o: { source: string; status: string; extras: string | null; total: number | null; ship_cost: number | null }) =>
+  RETEM.includes(o.source) && (o.status === 'pago' || o.status === 'a_configurar' || o.status === 'enviado');
+
+const PLAT: Record<string, string> = { wallapop: 'Wallapop', olx: 'OLX', marketplace: 'Marketplace', vinted: 'Vinted' };
+/**
+ * Depois de uma venda: anúncios ativos que já não deviam estar (mesma lógica da página Anúncios):
+ * Wallapop/OLX/Marketplace = um anúncio por modelo, oculta quando o modelo fica sem stock;
+ * Vinted = um anúncio por unidade, oculta quando essa unidade já não está disponível.
+ */
+export async function anunciosPorOcultar(siteIds: string[]): Promise<string[]> {
+  if (!siteIds.length) return [];
+  const { data: ms } = await supabase.from('models').select('id,name,site_id').in('site_id', siteIds);
+  const mids = (ms ?? []).map(m => m.id);
+  if (!mids.length) return [];
+  const [{ data: ls }, { data: us }] = await Promise.all([
+    supabase.from('platform_listings').select('id,platform,model_id,unit_id,status').neq('status', 'hidden').in('model_id', mids),
+    supabase.from('units').select('id,model_id').eq('status', 'available').in('model_id', mids),
+  ]);
+  const avail = new Set((us ?? []).map(u => u.id));
+  const left = new Map<string, number>();
+  (us ?? []).forEach(u => left.set(u.model_id, (left.get(u.model_id) ?? 0) + 1));
+  const name = (id: string) => (ms ?? []).find(m => m.id === id)?.name ?? '';
+  return (ls ?? []).filter(l => l.platform === 'vinted' ? l.unit_id && !avail.has(l.unit_id) : !(left.get(l.model_id) ?? 0))
+    .map(l => `${PLAT[l.platform] ?? l.platform} · ${name(l.model_id)}`);
+}
