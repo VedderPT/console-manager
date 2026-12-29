@@ -9,6 +9,23 @@ export const CANAIS: [string, string][] = [['vinted', 'Vinted'], ['wallapop', 'W
 export const canalName = (s: string) => CANAIS.find(c => c[0] === s)?.[1] ?? (s === 'site' ? 'site' : s === 'proposta' ? 'proposta' : 'loja');
 export const isCanal = (s: string) => CANAIS.some(c => c[0] === s);
 
+/** Dados da plataforma numa venda Vinted/Wallapop/…: guardados em orders.extras como JSON (coluna antiga, livre nestas vendas; não exige migração). */
+export type PlatMeta = { user?: string; pref?: string; fee?: number };
+export function platMeta(o: { source: string; extras: string | null }): PlatMeta {
+  if (!isCanal(o.source) || !o.extras || o.extras[0] !== '{') return {};
+  try { const j = JSON.parse(o.extras); return (j && j.plat) || {}; } catch { return {}; }
+}
+export const platExtras = (m: PlatMeta) => {
+  const c: PlatMeta = {};
+  if (m.user?.trim()) c.user = m.user.trim();
+  if (m.pref?.trim()) c.pref = m.pref.trim();
+  if (m.fee && m.fee > 0) c.fee = Math.round(m.fee * 100) / 100;
+  return Object.keys(c).length ? JSON.stringify({ plat: c }) : null;
+};
+/** O que fica para a loja: preço − taxa da plataforma − portes pagos. */
+export const liquido = (o: { source: string; extras: string | null; total: number | null; ship_cost: number | null }) =>
+  Math.round((Number(o.total ?? 0) - (platMeta(o).fee ?? 0) - Number(o.ship_cost ?? 0)) * 100) / 100;
+
 type Extra = { tipo?: string; v?: string };
 /**
  * Tira do stock as consolas (unidade da cor e versão certas), a bolsa incluída das Linux e os acessórios.
