@@ -45,10 +45,10 @@ export default function Avisos() {
     return [...g.entries()].sort((x, y) => Number(y[1].some(a => a.color_in_stock)) - Number(x[1].some(a => a.color_in_stock)));
   }, [items, soStock]);
 
-  async function mark(a: Aviso, field: 'notified_at' | 'cancelled') {
+  /** Depois de avisar (ou ao remover) o contacto é apagado, como diz a política de privacidade do site. */
+  async function mark(a: Aviso, _why: 'notified_at' | 'cancelled') {
     setBusy(a.id); setError('');
-    const upd = field === 'notified_at' ? { notified_at: new Date().toISOString() } : { cancelled: true };
-    const { error } = await supabase.from('stock_alerts').update(upd).eq('id', a.id);
+    const { error } = await supabase.from('stock_alerts').delete().eq('id', a.id);
     if (error) setError(error.message); else await load();
     setBusy('');
   }
