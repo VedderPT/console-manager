@@ -13,12 +13,15 @@ type Aviso = {
 
 const link = (a: Aviso) => `${SITE}/${a.lang !== 'pt' ? `?lang=${a.lang}` : ''}#c/${a.site_id}`;
 
-/** Mensagem no idioma em que o cliente usou o site (PT, ES; o resto em inglês). */
+/** Mensagem no idioma em que o cliente usou o site (PT, ES, FR, IT, NL; outro idioma vai em inglês). */
 function msg(a: Aviso) {
   const what = (a.model_name ?? a.site_id) + (a.color ? ` (${a.color})` : '');
   const hi = a.name ? ` ${a.name.split(' ')[0]}` : '';
   if (a.lang === 'pt') return `Olá${hi}! Aqui é a Star Tech. Pediste para te avisarmos: a ${what} já chegou. 🎮\nPodes ver e encomendar aqui:\n${link(a)}\nQualquer dúvida, responde a esta mensagem.`;
   if (a.lang === 'es') return `¡Hola${hi}! Te escribimos de Star Tech. Nos pediste que te avisáramos: la ${what} ya ha llegado. 🎮\nPuedes verla y pedirla aquí:\n${link(a)}\nSi tienes alguna duda, responde a este mensaje.`;
+  if (a.lang === 'fr') return `Bonjour${hi} ! Ici Star Tech. Tu nous as demandé de te prévenir : la ${what} est arrivée. 🎮\nTu peux la voir et la commander ici :\n${link(a)}\nPour toute question, réponds simplement à ce message.`;
+  if (a.lang === 'it') return `Ciao${hi}! Siamo Star Tech. Ci avevi chiesto di avvisarti: la ${what} è arrivata. 🎮\nPuoi vederla e ordinarla qui:\n${link(a)}\nPer qualsiasi domanda, rispondi a questo messaggio.`;
+  if (a.lang === 'nl') return `Hoi${hi}! Hier is Star Tech. Je vroeg ons om het te laten weten: de ${what} is binnen. 🎮\nJe kunt hem hier bekijken en bestellen:\n${link(a)}\nVragen? Reageer gewoon op dit bericht.`;
   return `Hi${hi}! This is Star Tech. You asked us to let you know: the ${what} has arrived. 🎮\nYou can see it and order here:\n${link(a)}\nAny questions, just reply to this message.`;
 }
 
