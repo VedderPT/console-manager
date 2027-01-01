@@ -7,7 +7,7 @@ import { openWa, intlPhone } from '@/lib/shop';
 import Login from '../Login';
 
 type Aviso = {
-  id: string; created_at: string; site_id: string; color: string | null; name: string | null; phone: string; lang: string;
+  id: string; created_at: string; site_id: string; color: string | null; version: string | null; name: string | null; phone: string; lang: string;
   model_name: string | null; model_in_stock: boolean; color_in_stock: boolean;
 };
 
@@ -15,7 +15,7 @@ const link = (a: Aviso) => `${SITE}/${a.lang !== 'pt' ? `?lang=${a.lang}` : ''}#
 
 /** Mensagem no idioma em que o cliente usou o site (PT, ES, FR, IT, NL; outro idioma vai em inglês). */
 function msg(a: Aviso) {
-  const what = (a.model_name ?? a.site_id) + (a.color ? ` (${a.color})` : '');
+  const what = (a.model_name ?? a.site_id) + (a.version ? ` ${a.version}` : '') + (a.color ? ` (${a.color})` : '');
   const hi = a.name ? ` ${a.name.split(' ')[0]}` : '';
   if (a.lang === 'pt') return `Olá${hi}! Aqui é a Star Tech. Pediste para te avisarmos: a ${what} já chegou. 🎮\nPodes ver e encomendar aqui:\n${link(a)}\nQualquer dúvida, responde a esta mensagem.`;
   if (a.lang === 'es') return `¡Hola${hi}! Te escribimos de Star Tech. Nos pediste que te avisáramos: la ${what} ya ha llegado. 🎮\nPuedes verla y pedirla aquí:\n${link(a)}\nSi tienes alguna duda, responde a este mensaje.`;
@@ -69,7 +69,7 @@ export default function Avisos() {
       <header>
         <p className="text-xs uppercase tracking-widest text-amber-400">Star Tech</p>
         <h1 className="text-2xl font-bold">Avisos</h1>
-        <p className="mt-1 text-sm text-slate-400">Clientes que pediram no site para serem avisados quando uma consola ou cor voltar a ter stock. {items.length} em aberto{comStock ? `, ${comStock} já com stock` : ''}.</p>
+        <p className="mt-1 text-sm text-slate-400">Clientes que pediram no site para serem avisados quando uma consola, versão ou cor voltar a ter stock (não há pré-reservas). O botão abre o WhatsApp com a mensagem pronta no idioma do cliente. {items.length} em aberto{comStock ? `, ${comStock} já com stock` : ''}.</p>
       </header>
       <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={soStock} onChange={e => setSoStock(e.target.checked)} /> Mostrar só os que já têm stock</label>
       {error && <p className="mt-3 rounded-lg bg-red-900/40 p-3 text-sm text-red-200">{error}</p>}
@@ -83,10 +83,10 @@ export default function Avisos() {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <b>{a.name || 'Sem nome'}</b> <span className="text-sm text-slate-400">{a.phone}</span>
-                    <span className="block text-sm text-slate-400">{a.color || 'Qualquer cor'} · {new Date(a.created_at).toLocaleDateString('pt-PT')} · {a.lang.toUpperCase()}</span>
+                    <span className="block text-sm text-slate-400">{a.version ? `${a.version} · ` : ''}{a.color || 'Qualquer cor'} · {new Date(a.created_at).toLocaleDateString('pt-PT')} · {a.lang.toUpperCase()}</span>
                   </div>
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${a.color_in_stock ? 'bg-emerald-700 text-white' : a.model_in_stock ? 'bg-amber-700 text-white' : 'bg-slate-700 text-slate-300'}`}>
-                    {a.color_in_stock ? 'Com stock' : a.model_in_stock ? 'Há stock noutra cor' : 'Sem stock'}
+                    {a.color_in_stock ? 'Com stock' : a.model_in_stock ? (a.version ? 'Há stock noutra cor/versão' : 'Há stock noutra cor') : 'Sem stock'}
                   </span>
                 </div>
                 <div className="mt-2 flex gap-2">
